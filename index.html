@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip Playlist — YouTube videos trimmed to timestamp ranges</title>
+<meta name="description" content="Build a playlist of YouTube clips, each with its own start and end timestamp, and share the whole thing as a single link.">
+<style>
+  :root{
+    --bg:#0e1013; --panel:#171a20; --panel2:#1f232c; --line:#2c323d;
+    --text:#e8ebf1; --dim:#98a1b0; --accent:#ff4d4f; --blue:#4d9fff; --green:#32d296;
+    --r:10px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f4f6f8; --panel:#fff; --panel2:#eceff3; --line:#d7dbe2; --text:#12161c; --dim:#5b6472; }
+  }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);
+    background:var(--panel);flex-wrap:wrap;position:sticky;top:0;z-index:9}
+  header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.2px}
+  header .tag{font-size:12.5px;color:var(--dim)}
+  header .sp{flex:1}
+  .wrap{max-width:1180px;margin:0 auto;padding:18px}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+  @media (max-width:940px){.grid{grid-template-columns:minmax(0,1fr)}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .card + .card{margin-top:16px}
+  h2{font-size:12px;margin:0 0 12px;color:var(--dim);text-transform:uppercase;letter-spacing:.09em;font-weight:650}
+  button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);
+    border-radius:8px;padding:8px 13px;cursor:pointer;white-space:nowrap}
+  button:hover:not(:disabled){border-color:var(--blue)}
+  button:disabled{opacity:.45;cursor:default}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650}
+  button.ok{background:var(--green);border-color:var(--green);color:#08130d;font-weight:650}
+  button.ghost{background:transparent}
+  button.mini{padding:4px 8px;font-size:12.5px;border-radius:6px}
+  input[type=text]{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);
+    border-radius:8px;padding:9px 11px;font:inherit}
+  input[type=text]:focus{outline:none;border-color:var(--blue)}
+  input.time{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  textarea{width:100%;min-height:120px;background:var(--panel2);color:var(--text);border:1px solid var(--line);
+    border-radius:8px;padding:10px 12px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+  label.fld{display:block;font-size:12px;color:var(--dim);margin:0 0 5px;font-weight:600;letter-spacing:.03em}
+  .f-url{margin-bottom:12px}
+  .f-times{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:520px){.f-times{grid-template-columns:1fr}}
+  .timebox{display:flex;gap:6px}
+  .timebox input{min-width:0}
+  .row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:13px}
+  .note{font-size:12.5px;color:var(--dim);margin-top:9px;min-height:1.2em}
+  .note.bad{color:var(--accent)}
+  .note.good{color:var(--green)}
+  #stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:var(--r);overflow:hidden}
+  #player,#stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  #blank{position:absolute;inset:0;display:grid;place-items:center;color:#6d7686;font-size:13.5px;text-align:center;padding:24px}
+  .bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px}
+  .bar .grow{flex:1;min-width:110px}
+  .prog{height:6px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;overflow:hidden}
+  .prog i{display:block;height:100%;width:0;background:var(--accent)}
+  .clock{font:12.5px/1 ui-monospace,Menlo,Consolas,monospace;color:var(--dim);white-space:nowrap}
+  .nowt{margin-top:11px;font-weight:600;font-size:14.5px}
+  .nowt small{display:block;font-weight:400;color:var(--dim);font-size:12.5px;margin-top:3px}
+  ol#list{list-style:none;margin:0;padding:0;max-height:58vh;overflow:auto}
+  ol#list li{display:flex;gap:9px;align-items:center;padding:8px 9px;border-radius:8px;border:1px solid transparent}
+  ol#list li:hover{background:var(--panel2)}
+  ol#list li.on{background:var(--panel2);border-color:var(--accent)}
+  ol#list .n{color:var(--dim);font:11.5px/1.4 ui-monospace,Menlo,monospace;min-width:1.5em;text-align:right}
+  ol#list .meat{flex:1;min-width:0;cursor:pointer}
+  ol#list .meat b{display:block;font-weight:500;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  ol#list .meat span{font:11.5px/1.5 ui-monospace,Menlo,monospace;color:var(--dim)}
+  ol#list .acts{display:flex;gap:3px;opacity:.5}
+  ol#list li:hover .acts, ol#list li.on .acts{opacity:1}
+  ol#list .acts button{padding:2px 6px;font-size:12px;border-radius:5px;background:transparent}
+  .empty{color:var(--dim);font-size:13.5px;padding:10px 2px}
+  details summary{cursor:pointer;color:var(--dim);font-size:13px}
+  details[open] summary{margin-bottom:10px}
+  code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:12.5px}
+  kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;font:11.5px/1.6 ui-monospace,Menlo,monospace}
+  .banner{background:var(--panel2);border:1px solid var(--blue);border-radius:var(--r);padding:11px 14px;margin-bottom:16px;font-size:13.5px;display:none}
+  .banner b{font-weight:650}
+  footer{color:var(--dim);font-size:12.5px;padding:4px 18px 30px;max-width:1180px;margin:0 auto;line-height:1.7}
+  label.chk{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--dim);cursor:pointer}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Clip Playlist</h1>
+  <span class="tag">YouTube videos, each trimmed to a start and end time</span>
+  <span class="sp"></span>
+  <button id="share" class="ok">Copy share link</button>
+</header>
+
+<div class="wrap">
+  <div class="banner" id="banner"></div>
+
+  <div class="grid">
+    <section>
+      <!-- ADD A CLIP -->
+      <div class="card">
+        <h2>Add a clip</h2>
+        <div class="f-url">
+          <label class="fld" for="urlIn">1 — Paste a YouTube link</label>
+          <input type="text" id="urlIn" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+        </div>
+        <div class="f-times">
+          <div>
+            <label class="fld" for="startIn">2 — Start</label>
+            <div class="timebox">
+              <input type="text" id="startIn" class="time" placeholder="0:00">
+              <button id="useStart" class="ghost" title="Use the player's current position">Use now</button>
+            </div>
+          </div>
+          <div>
+            <label class="fld" for="endIn">3 — End <span style="font-weight:400;text-transform:none">(blank = to the end)</span></label>
+            <div class="timebox">
+              <input type="text" id="endIn" class="time" placeholder="e.g. 1:45">
+              <button id="useEnd" class="ghost" title="Use the player's current position">Use now</button>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <label class="fld" for="titleIn">Label <span style="font-weight:400;text-transform:none">(optional — filled in automatically)</span></label>
+          <input type="text" id="titleIn" placeholder="Name this clip">
+        </div>
+        <div class="row">
+          <button id="add" class="primary" disabled>Add to playlist</button>
+          <button id="cancelEdit" class="ghost" style="display:none">Cancel edit</button>
+          <span class="sp" style="flex:1"></span>
+          <span class="note" id="addNote"></span>
+        </div>
+      </div>
+
+      <!-- PLAYER -->
+      <div class="card">
+        <div id="stage">
+          <div id="player"></div>
+          <div id="blank">Paste a link above to preview it, then set the start and end.</div>
+        </div>
+        <div class="bar">
+          <button id="prev" class="ghost" title="Previous (p)">&#9664;&#9664;</button>
+          <button id="toggle" class="primary" title="Play / pause (k)">Play</button>
+          <button id="next" class="ghost" title="Next (n)">&#9654;&#9654;</button>
+          <div class="grow"><div class="prog"><i id="pfill"></i></div></div>
+          <span class="clock" id="clock">0:00 / 0:00</span>
+        </div>
+        <div class="bar">
+          <label class="chk"><input type="checkbox" id="loopAll"> Loop playlist</label>
+          <label class="chk"><input type="checkbox" id="loopOne"> Loop clip</label>
+        </div>
+        <div class="nowt" id="nowt">Nothing playing<small id="nowm">&nbsp;</small></div>
+      </div>
+    </section>
+
+    <!-- PLAYLIST -->
+    <aside class="card">
+      <h2>Playlist <span id="count" style="color:var(--dim)"></span></h2>
+      <ol id="list"></ol>
+      <div class="empty" id="listEmpty">No clips yet. Add one on the left.</div>
+      <div class="row">
+        <button id="playAll" class="ghost" disabled>Play from start</button>
+        <button id="clear" class="ghost">Clear all</button>
+      </div>
+      <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+        <details>
+          <summary>Bulk edit as text</summary>
+          <textarea id="src" spellcheck="false" placeholder="One per line:
+https://youtu.be/VIDEOID 1:23-2:45 Optional label"></textarea>
+          <div class="row">
+            <button id="loadText" class="mini">Replace playlist from text</button>
+            <button id="dump" class="mini ghost">Refresh text</button>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<footer>
+  <b>Sharing:</b> the whole playlist is encoded in the page link, so <b>Copy share link</b> gives you something you can send to anyone — no account, nothing stored on a server.
+  Anyone who opens it can add their own clips and send a fresh link back.
+  &nbsp;·&nbsp; <b>Keys:</b> <kbd>k</kbd> play/pause · <kbd>n</kbd> next · <kbd>p</kbd> previous · <kbd>[</kbd> set start · <kbd>]</kbd> set end.
+  &nbsp;·&nbsp; Times accept <code>1:23</code>, <code>1:02:03</code>, <code>83</code> or <code>1m23s</code>.
+</footer>
+
+<script>
+/* ============ helpers ============ */
+var LS = 'clipPlaylist.v3';
+var clips = [], idx = -1, mode = 'idle', timer = null, advancing = false;
+var player = null, ready = false, draftId = null, editing = null;
+
+function $(id){ return document.getElementById(id); }
+
+function parseTime(tok){
+  if(tok == null) return null;
+  var s = String(tok).trim().toLowerCase();
+  if(!s) return null;
+  if(/^\d+(\.\d+)?$/.test(s)) return parseFloat(s);
+  if(/^\d+(\.\d+)?s$/.test(s)) return parseFloat(s);
+  var m = s.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/);
+  if(m && (m[1] || m[2] || m[3])) return (+(m[1]||0))*3600 + (+(m[2]||0))*60 + (+(m[3]||0));
+  var c = s.match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/);
+  if(c) return (+(c[1]||0))*3600 + (+c[2])*60 + parseFloat(c[3]);
+  return null;
+}
+function isTime(t){ return parseTime(t) !== null; }
+function fmt(t){
+  if(t == null || isNaN(t)) return '0:00';
+  t = Math.max(0, Math.round(t));
+  var h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : String(m)) + ':' + String(s).padStart(2,'0');
+}
+function videoId(tok){
+  var m = String(tok).match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/|\/v\/)([A-Za-z0-9_-]{11})/);
+  if(m) return m[1];
+  if(/^[A-Za-z0-9_-]{11}$/.test(String(tok).trim())) return String(tok).trim();
+  return null;
+}
+function urlStart(tok){
+  var m = String(tok).match(/[?&#](?:t|start)=([0-9hms.]+)/i);
+  return m ? parseTime(m[1]) : null;
+}
+
+/* ============ share link ============ */
+function encodeClips(){
+  return clips.map(function(c){
+    return [c.id, Math.round(c.start||0), (c.end == null ? '' : Math.round(c.end)),
+            encodeURIComponent(c.title || '').replace(/~/g, '%7E')].join('~');
+  }).join('|');
+}
+function decodeClips(payload){
+  var out = [];
+  payload.split('|').forEach(function(part){
+    if(!part) return;
+    var f = part.split('~'), id = videoId(f[0]);
+    if(!id) return;
+    var st = parseTime(f[1]) || 0;
+    var en = (f[2] === '' || f[2] == null) ? null : parseTime(f[2]);
+    var ti = '';
+    try{ ti = decodeURIComponent(f[3] || ''); }catch(e){ ti = f[3] || ''; }
+    out.push({ id:id, start:st, end:en, title:ti || null });
+  });
+  return out;
+}
+function syncHash(){
+  var h = clips.length ? ('p1=' + encodeURIComponent(encodeClips())) : '';
+  try{ history.replaceState(null, '', location.pathname + location.search + (h ? '#' + h : '')); }
+  catch(e){ /* file:// may refuse */ }
+}
+function shareUrl(){
+  return location.origin + location.pathname + location.search + '#p1=' + encodeURIComponent(encodeClips());
+}
+
+/* ============ persistence ============ */
+function save(){
+  try{ localStorage.setItem(LS, JSON.stringify(clips)); }catch(e){}
+  syncHash();
+}
+function restore(){
+  try{
+    var raw = localStorage.getItem(LS);
+    if(raw){ var a = JSON.parse(raw); if(Array.isArray(a)) return a; }
+  }catch(e){}
+  return null;
+}
+
+/* ============ text format ============ */
+function serialize(){
+  return clips.map(function(c){
+    var s = 'https://youtu.be/' + c.id + ' ' + fmt(c.start);
+    if(c.end != null) s += '-' + fmt(c.end);
+    if(c.title) s += ' ' + c.title;
+    return s;
+  }).join('\n');
+}
+function parseLine(line){
+  var raw = line.trim();
+  if(!raw || raw[0] === '#') return null;
+  var piped = raw.indexOf('|') > -1;
+  var src, rest;
+  if(piped){ var f = raw.split('|').map(function(x){ return x.trim(); }); src = f[0]; rest = f.slice(1).filter(Boolean); }
+  else { var t = raw.split(/\s+/); src = t.shift(); rest = t; }
+  var id = videoId(src);
+  if(!id) return null;
+  var start = null, end = null, used = 0;
+  var r = rest[0] != null ? String(rest[0]).match(/^(.+?)\s*(?:-|–|—|\.\.|to)\s*(.+)$/i) : null;
+  if(r && isTime(r[1]) && isTime(r[2])){ start = parseTime(r[1]); end = parseTime(r[2]); used = 1; }
+  else if(rest[0] != null && isTime(rest[0])){
+    start = parseTime(rest[0]); used = 1;
+    if(rest[1] != null && isTime(rest[1])){ end = parseTime(rest[1]); used = 2; }
+  }
+  if(start === null) start = urlStart(src) || 0;
+  if(end != null && end <= start) end = null;
+  var title = rest.slice(used).join(piped ? ' | ' : ' ').trim();
+  return { id:id, start:start, end:end, title:title || null };
+}
+
+/* ============ player ============ */
+(function(){ var s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); })();
+
+window.onYouTubeIframeAPIReady = function(){
+  player = new YT.Player('player', {
+    playerVars:{ rel:0, modestbranding:1, playsinline:1, iv_load_policy:3 },
+    events:{
+      onReady: function(){ ready = true; },
+      onStateChange: function(e){
+        if(e.data === YT.PlayerState.PLAYING){
+          advancing = false;
+          $('toggle').textContent = 'Pause';
+          grabTitle();
+        } else if(e.data === YT.PlayerState.PAUSED){
+          $('toggle').textContent = 'Play';
+        } else if(e.data === YT.PlayerState.ENDED){
+          if(mode === 'playlist') advance();
+        }
+      },
+      onError: function(){
+        if(mode === 'preview'){ note($('addNote'), 'That video blocks embedding, so it cannot be played here.', 'bad'); }
+        else { note($('nowm'), 'Video unavailable — skipping.', ''); setTimeout(advance, 1000); }
+      }
+    }
+  });
+};
+
+function grabTitle(){
+  if(mode !== 'preview' || !player || !player.getVideoData) return;
+  try{
+    var d = player.getVideoData();
+    if(d && d.title && !$('titleIn').value.trim()) $('titleIn').value = d.title;
+  }catch(e){}
+}
+function startTimer(){ stopTimer(); timer = setInterval(tick, 200); }
+function stopTimer(){ if(timer){ clearInterval(timer); timer = null; } }
+
+function tick(){
+  if(!player || !player.getCurrentTime) return;
+  var t = 0, dur = 0;
+  try{ t = player.getCurrentTime() || 0; dur = player.getDuration() || 0; }catch(e){ return; }
+  if(mode === 'playlist' && idx >= 0 && clips[idx]){
+    var c = clips[idx], end = (c.end != null ? c.end : dur) || 0;
+    var span = Math.max(0.001, end - c.start);
+    $('pfill').style.width = Math.max(0, Math.min(100, (t - c.start) / span * 100)) + '%';
+    $('clock').textContent = fmt(t) + ' / ' + (end ? fmt(end) : '—') + (end ? ' (-' + fmt(Math.max(0, end - t)) + ')' : '');
+    if(c.end != null && t >= c.end - 0.12 && !advancing) advance();
+  } else {
+    $('pfill').style.width = dur ? (t / dur * 100) + '%' : '0';
+    $('clock').textContent = fmt(t) + ' / ' + (dur ? fmt(dur) : '—');
+  }
+}
+
+function advance(){
+  if(advancing) return;
+  advancing = true;
+  if($('loopOne').checked){ play(idx); return; }
+  play(idx + 1);
+}
+
+function play(i){
+  if(!clips.length) return;
+  if(i >= clips.length){
+    if($('loopAll').checked) i = 0;
+    else { stopTimer(); idx = -1; advancing = false; render(); note($('nowm'), 'End of playlist.', ''); return; }
+  }
+  if(i < 0) i = $('loopAll').checked ? clips.length - 1 : 0;
+  if(!ready || !player){ note($('nowm'), 'Player still loading…', ''); return; }
+  mode = 'playlist'; idx = i; advancing = true;
+  var c = clips[i], opts = { videoId:c.id, startSeconds:c.start || 0 };
+  if(c.end != null) opts.endSeconds = c.end;
+  try{ player.loadVideoById(opts); player.playVideo(); }catch(e){}
+  $('blank').style.display = 'none';
+  render(); startTimer();
+}
+
+function preview(id, startAt){
+  if(!ready || !player){ setTimeout(function(){ preview(id, startAt); }, 250); return; }
+  mode = 'preview'; idx = -1; advancing = false;
+  try{ player.loadVideoById({ videoId:id, startSeconds:startAt || 0 }); }catch(e){}
+  $('blank').style.display = 'none';
+  render(); startTimer();
+  note($('addNote'), 'Previewing. Scrub to the spot you want and press “Use now”.', '');
+  setTimeout(grabTitle, 900); setTimeout(grabTitle, 2200);
+}
+
+/* ============ rendering ============ */
+function note(el, msg, cls){ el.textContent = msg || ' '; el.className = 'note' + (cls ? ' ' + cls : ''); }
+
+function render(){
+  var list = $('list');
+  list.innerHTML = '';
+  clips.forEach(function(c, i){
+    var li = document.createElement('li');
+    if(i === idx && mode === 'playlist') li.className = 'on';
+    var meat = document.createElement('div');
+    meat.className = 'meat';
+    var b = document.createElement('b'); b.textContent = c.title || c.id;
+    var sp = document.createElement('span');
+    sp.textContent = fmt(c.start) + ' → ' + (c.end != null ? fmt(c.end) : 'end') +
+      (c.end != null ? '  (' + fmt(c.end - c.start) + ')' : '');
+    meat.appendChild(b); meat.appendChild(sp);
+    meat.title = 'Play this clip';
+    meat.addEventListener('click', function(){ advancing = false; play(i); });
+
+    var acts = document.createElement('div');
+    acts.className = 'acts';
+    acts.appendChild(mkBtn('↑', 'Move up', function(){ move(i, -1); }));
+    acts.appendChild(mkBtn('↓', 'Move down', function(){ move(i, 1); }));
+    acts.appendChild(mkBtn('✎', 'Edit in the form above', function(){ loadForEdit(i); }));
+    acts.appendChild(mkBtn('✕', 'Remove', function(){ remove(i); }));
+
+    var n = document.createElement('span'); n.className = 'n'; n.textContent = (i + 1);
+    li.appendChild(n); li.appendChild(meat); li.appendChild(acts);
+    list.appendChild(li);
+  });
+  $('listEmpty').style.display = clips.length ? 'none' : 'block';
+  $('count').textContent = clips.length ? '· ' + clips.length : '';
+  $('playAll').disabled = !clips.length;
+  $('share').disabled = !clips.length;
+
+  var nowt = $('nowt');
+  if(mode === 'playlist' && idx >= 0 && clips[idx]){
+    nowt.firstChild.nodeValue = clips[idx].title || clips[idx].id;
+    note($('nowm'), 'Clip ' + (idx + 1) + ' of ' + clips.length + ' · ' +
+      fmt(clips[idx].start) + ' → ' + (clips[idx].end != null ? fmt(clips[idx].end) : 'end'), '');
+  } else if(mode === 'preview'){
+    nowt.firstChild.nodeValue = 'Preview';
+    note($('nowm'), 'Not playing the playlist — this is the clip you are setting up.', '');
+  } else {
+    nowt.firstChild.nodeValue = clips.length ? clips.length + ' clips ready' : 'Nothing playing';
+  }
+  var on = list.querySelector('li.on');
+  if(on) on.scrollIntoView({ block:'nearest' });
+  $('src').value = serialize();
+}
+function mkBtn(label, title, fn){
+  var b = document.createElement('button');
+  b.textContent = label; b.title = title;
+  b.addEventListener('click', function(e){ e.stopPropagation(); fn(); });
+  return b;
+}
+function move(i, d){
+  var j = i + d;
+  if(j < 0 || j >= clips.length) return;
+  var t = clips[i]; clips[i] = clips[j]; clips[j] = t;
+  if(idx === i) idx = j; else if(idx === j) idx = i;
+  save(); render();
+}
+function remove(i){
+  clips.splice(i, 1);
+  if(idx === i){ idx = -1; mode = 'idle'; }
+  else if(idx > i) idx--;
+  save(); render();
+}
+
+/* ============ the add form ============ */
+function formVideoId(){ return videoId($('urlIn').value); }
+
+function refreshAddState(){
+  var id = formVideoId();
+  $('add').disabled = !id;
+  if(!id && $('urlIn').value.trim()) note($('addNote'), 'That does not look like a YouTube link.', 'bad');
+}
+
+$('urlIn').addEventListener('input', function(){
+  refreshAddState();
+  var id = formVideoId();
+  if(id && id !== draftId){
+    draftId = id;
+    var s = urlStart($('urlIn').value);
+    if(s != null && !$('startIn').value.trim()) $('startIn').value = fmt(s);
+    $('titleIn').value = '';
+    preview(id, s || 0);
+  }
+});
+$('useStart').addEventListener('click', function(){
+  if(!player || !player.getCurrentTime) return;
+  $('startIn').value = fmt(player.getCurrentTime());
+  note($('addNote'), 'Start set to ' + $('startIn').value + '.', 'good');
+});
+$('useEnd').addEventListener('click', function(){
+  if(!player || !player.getCurrentTime) return;
+  $('endIn').value = fmt(player.getCurrentTime());
+  note($('addNote'), 'End set to ' + $('endIn').value + '.', 'good');
+});
+
+$('add').addEventListener('click', function(){
+  var id = formVideoId();
+  if(!id){ note($('addNote'), 'Paste a YouTube link first.', 'bad'); return; }
+  var st = parseTime($('startIn').value); if(st == null) st = 0;
+  var en = parseTime($('endIn').value);
+  if($('endIn').value.trim() && en == null){ note($('addNote'), 'The end time is not a time I understand. Try 1:45.', 'bad'); return; }
+  if(en != null && en <= st){ note($('addNote'), 'The end has to come after the start.', 'bad'); return; }
+  var rec = { id:id, start:st, end:en, title:$('titleIn').value.trim() || null };
+
+  if(editing != null){
+    clips[editing] = rec;
+    note($('addNote'), 'Clip ' + (editing + 1) + ' updated.', 'good');
+    editing = null; $('cancelEdit').style.display = 'none'; $('add').textContent = 'Add to playlist';
+  } else {
+    clips.push(rec);
+    note($('addNote'), 'Added “' + (rec.title || id) + '”. Mark another range from this video, or paste a new link.', 'good');
+  }
+  /* keep the video loaded so several clips can be cut from one source */
+  $('startIn').value = ''; $('endIn').value = ''; $('titleIn').value = '';
+  save(); render();
+  $('startIn').focus();
+});
+
+$('cancelEdit').addEventListener('click', function(){
+  editing = null;
+  $('cancelEdit').style.display = 'none';
+  $('add').textContent = 'Add to playlist';
+  $('startIn').value = ''; $('endIn').value = ''; $('titleIn').value = '';
+  note($('addNote'), 'Edit cancelled.', '');
+});
+
+function loadForEdit(i){
+  var c = clips[i];
+  editing = i; draftId = c.id;
+  $('urlIn').value = 'https://youtu.be/' + c.id;
+  $('startIn').value = fmt(c.start);
+  $('endIn').value = c.end != null ? fmt(c.end) : '';
+  $('titleIn').value = c.title || '';
+  $('add').textContent = 'Save changes';
+  $('add').disabled = false;
+  $('cancelEdit').style.display = '';
+  preview(c.id, c.start);
+  window.scrollTo({ top:0, behavior:'smooth' });
+}
+
+/* ============ controls ============ */
+$('toggle').addEventListener('click', function(){
+  if(!player) return;
+  if(mode === 'idle' && clips.length){ advancing = false; play(0); return; }
+  try{
+    var st = player.getPlayerState();
+    if(st === YT.PlayerState.PLAYING) player.pauseVideo(); else player.playVideo();
+  }catch(e){}
+});
+$('next').addEventListener('click', function(){ advancing = false; play(idx + 1); });
+$('prev').addEventListener('click', function(){ advancing = false; play(idx - 1); });
+$('playAll').addEventListener('click', function(){ advancing = false; play(0); });
+$('clear').addEventListener('click', function(){
+  if(!clips.length) return;
+  clips = []; idx = -1; mode = 'idle'; stopTimer();
+  save(); render();
+});
+$('share').addEventListener('click', function(){
+  var url = shareUrl(), btn = this;
+  syncHash();
+  if(navigator.clipboard){
+    navigator.clipboard.writeText(url).then(function(){
+      btn.textContent = 'Link copied ✓';
+      setTimeout(function(){ btn.textContent = 'Copy share link'; }, 1800);
+    }).catch(function(){ btn.textContent = 'Link is in the address bar'; });
+  } else { btn.textContent = 'Link is in the address bar'; }
+});
+$('loadText').addEventListener('click', function(){
+  var out = [];
+  $('src').value.split(/\r?\n/).forEach(function(l){ var c = parseLine(l); if(c) out.push(c); });
+  clips = out; idx = -1; mode = 'idle';
+  save(); render();
+});
+$('dump').addEventListener('click', function(){ $('src').value = serialize(); });
+
+document.addEventListener('keydown', function(e){
+  if(/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  if(e.key === 'n'){ advancing = false; play(idx + 1); }
+  else if(e.key === 'p'){ advancing = false; play(idx - 1); }
+  else if(e.key === 'k' || e.key === ' '){ e.preventDefault(); $('toggle').click(); }
+  else if(e.key === '['){ $('useStart').click(); }
+  else if(e.key === ']'){ $('useEnd').click(); }
+});
+
+/* ============ boot ============ */
+(function(){
+  var h = location.hash.replace(/^#/, ''), fromLink = false;
+  if(h.indexOf('p1=') === 0){
+    var payload = '';
+    try{ payload = decodeURIComponent(h.slice(3)); }catch(e){ payload = h.slice(3); }
+    var arr = decodeClips(payload);
+    if(arr.length){ clips = arr; fromLink = true; }
+  }
+  if(!fromLink){
+    var saved = restore();
+    if(saved && saved.length) clips = saved;
+  }
+  render();
+  if(fromLink){
+    var b = $('banner');
+    b.style.display = 'block';
+    b.innerHTML = '<b>' + clips.length + ' clip' + (clips.length === 1 ? '' : 's') + ' loaded from the link.</b> ' +
+      'Press <b>Play from start</b> to watch it, or add your own clip above and press <b>Copy share link</b> to pass it on.';
+  }
+})();
+</script>
+</body>
+</html>
