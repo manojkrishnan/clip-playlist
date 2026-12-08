@@ -48,7 +48,14 @@ a pasted JSON array.
 - Single file, no build step, no dependencies beyond YouTube's IFrame
   Player API. Opening `index.html` from disk works, though a real origin
   (`python3 -m http.server`) is more reliable.
-- Videos whose owners disabled embedding cannot play here. The player
-  reports this during preview and skips them during playback.
+- Built mobile-first: 16px inputs so iOS does not zoom on focus, 46px tap
+  targets, no hover-only controls, and the start/end buttons sit directly
+  under the video so you can see what you are trimming.
+- **Videos whose owners disabled playback on other sites cannot play in
+  any embedded player, including this one.** Such clips are flagged
+  `not embeddable` in the playlist and skipped during playback; the arrow
+  button on the row opens them on YouTube at the right timestamp. The only
+  tools that can play these are browser extensions that run on
+  youtube.com itself, where the embedding restriction does not apply.
 - Each person's additions live in their own browser. Two people editing
   from the same link produces two divergent links.

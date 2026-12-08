@@ -2,195 +2,268 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171a20" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <title>Clip Playlist — YouTube videos trimmed to timestamp ranges</title>
 <meta name="description" content="Build a playlist of YouTube clips, each with its own start and end timestamp, and share the whole thing as a single link.">
 <style>
   :root{
     --bg:#0e1013; --panel:#171a20; --panel2:#1f232c; --line:#2c323d;
-    --text:#e8ebf1; --dim:#98a1b0; --accent:#ff4d4f; --blue:#4d9fff; --green:#32d296;
-    --r:10px;
+    --text:#e8ebf1; --dim:#98a1b0; --accent:#ff4d4f; --blue:#4d9fff; --green:#2fbe88;
+    --r:12px; --tap:46px; --safe-l:env(safe-area-inset-left); --safe-r:env(safe-area-inset-right);
   }
   @media (prefers-color-scheme: light){
-    :root{ --bg:#f4f6f8; --panel:#fff; --panel2:#eceff3; --line:#d7dbe2; --text:#12161c; --dim:#5b6472; }
+    :root{ --bg:#f4f6f8; --panel:#fff; --panel2:#eceff3; --line:#d7dbe2; --text:#12161c; --dim:#5b6472; --green:#1a9c6b; }
   }
-  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
   *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
   body{margin:0;background:var(--bg);color:var(--text);
-    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
-  header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);
-    background:var(--panel);flex-wrap:wrap;position:sticky;top:0;z-index:9}
-  header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.2px}
-  header .tag{font-size:12.5px;color:var(--dim)}
-  header .sp{flex:1}
-  .wrap{max-width:1180px;margin:0 auto;padding:18px}
-  .grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
-  @media (max-width:940px){.grid{grid-template-columns:minmax(0,1fr)}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
-  .card + .card{margin-top:16px}
-  h2{font-size:12px;margin:0 0 12px;color:var(--dim);text-transform:uppercase;letter-spacing:.09em;font-weight:650}
-  button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);
-    border-radius:8px;padding:8px 13px;cursor:pointer;white-space:nowrap}
-  button:hover:not(:disabled){border-color:var(--blue)}
-  button:disabled{opacity:.45;cursor:default}
+    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-tap-highlight-color:transparent;overflow-wrap:break-word}
+
+  /* ---------- controls: 16px stops iOS zooming on focus, 46px is a real tap target ---------- */
+  button,.act{font:15px/1 inherit;font-family:inherit;color:var(--text);background:var(--panel2);
+    border:1px solid var(--line);border-radius:9px;cursor:pointer;touch-action:manipulation;
+    min-height:var(--tap);padding:0 14px;display:inline-flex;align-items:center;justify-content:center;
+    gap:6px;text-decoration:none;white-space:nowrap;-webkit-user-select:none;user-select:none}
+  button:active,.act:active{transform:scale(.97);background:var(--line)}
+  @media (hover:hover){ button:hover:not(:disabled),.act:hover{border-color:var(--blue)} }
+  button:disabled{opacity:.4;cursor:default}
+  button:focus-visible,.act:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650}
-  button.ok{background:var(--green);border-color:var(--green);color:#08130d;font-weight:650}
+  button.go{background:var(--green);border-color:var(--green);color:#fff;font-weight:650}
   button.ghost{background:transparent}
-  button.mini{padding:4px 8px;font-size:12.5px;border-radius:6px}
-  input[type=text]{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);
-    border-radius:8px;padding:9px 11px;font:inherit}
+  input[type=text]{width:100%;min-height:var(--tap);background:var(--panel2);color:var(--text);
+    border:1px solid var(--line);border-radius:9px;padding:0 12px;font-size:16px;font-family:inherit}
   input[type=text]:focus{outline:none;border-color:var(--blue)}
-  input.time{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-  textarea{width:100%;min-height:120px;background:var(--panel2);color:var(--text);border:1px solid var(--line);
-    border-radius:8px;padding:10px 12px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
-  label.fld{display:block;font-size:12px;color:var(--dim);margin:0 0 5px;font-weight:600;letter-spacing:.03em}
-  .f-url{margin-bottom:12px}
-  .f-times{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  @media (max-width:520px){.f-times{grid-template-columns:1fr}}
-  .timebox{display:flex;gap:6px}
-  .timebox input{min-width:0}
-  .row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:13px}
-  .note{font-size:12.5px;color:var(--dim);margin-top:9px;min-height:1.2em}
-  .note.bad{color:var(--accent)}
-  .note.good{color:var(--green)}
-  #stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:var(--r);overflow:hidden}
+  input.time{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;text-align:center}
+  textarea{width:100%;min-height:130px;background:var(--panel2);color:var(--text);border:1px solid var(--line);
+    border-radius:9px;padding:10px 12px;font:16px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+
+  /* ---------- chrome ---------- */
+  header{display:flex;align-items:center;gap:10px;background:var(--panel);border-bottom:1px solid var(--line);
+    padding:9px max(12px,var(--safe-l)) 9px max(12px,var(--safe-r));position:sticky;top:0;z-index:20}
+  header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.2px;white-space:nowrap}
+  header .sp{flex:1}
+  header button{min-height:40px;padding:0 12px;font-size:14px}
+  .shell{max-width:1200px;margin:0 auto;padding:12px max(12px,var(--safe-l)) 12px max(12px,var(--safe-r));
+    display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+  .col{display:grid;gap:12px;min-width:0}
+  h2{font-size:11.5px;margin:0 0 10px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+  .fld{display:block;font-size:12px;color:var(--dim);margin:0 0 6px;font-weight:650;letter-spacing:.03em}
+  .note{font-size:13px;color:var(--dim);margin-top:10px}
+  .note.bad{color:var(--accent)} .note.good{color:var(--green)}
+
+  /* ---------- player ---------- */
+  .playercard{padding:0;overflow:hidden}
+  #stage{position:relative;width:100%;aspect-ratio:16/9;background:#000}
   #player,#stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-  #blank{position:absolute;inset:0;display:grid;place-items:center;color:#6d7686;font-size:13.5px;text-align:center;padding:24px}
-  .bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px}
-  .bar .grow{flex:1;min-width:110px}
-  .prog{height:6px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;overflow:hidden}
+  #blank{position:absolute;inset:0;display:grid;place-items:center;color:#788294;
+    font-size:13.5px;text-align:center;padding:20px;line-height:1.6}
+  .pad{padding:14px}
+
+  /* capture: appears once a link is pasted, sits directly under the video */
+  .capture{display:none;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .capture.show{display:block}
+  .caprow{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+  .caprow .k{font-size:12.5px;color:var(--dim);font-weight:650}
+  .caprow button{padding:0 12px}
+  .caprow.labelrow{justify-content:stretch}
+  .addrow{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:12px 0 0}
+  .addrow.editing{grid-template-columns:minmax(0,1fr) auto}
+  .addrow button{width:100%}
+
+  /* transport */
+  .transport{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px}
+  .transport button{width:100%}
+  .meter{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .prog{flex:1;height:8px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;overflow:hidden}
   .prog i{display:block;height:100%;width:0;background:var(--accent)}
   .clock{font:12.5px/1 ui-monospace,Menlo,Consolas,monospace;color:var(--dim);white-space:nowrap}
-  .nowt{margin-top:11px;font-weight:600;font-size:14.5px}
+  .pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .pill{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border:1px solid var(--line);
+    border-radius:99px;font-size:13.5px;color:var(--dim);cursor:pointer;touch-action:manipulation}
+  .pill input{width:17px;height:17px;accent-color:var(--accent);margin:0}
+  .nowt{margin-top:12px;font-weight:650;font-size:14.5px;line-height:1.4}
   .nowt small{display:block;font-weight:400;color:var(--dim);font-size:12.5px;margin-top:3px}
-  ol#list{list-style:none;margin:0;padding:0;max-height:58vh;overflow:auto}
-  ol#list li{display:flex;gap:9px;align-items:center;padding:8px 9px;border-radius:8px;border:1px solid transparent}
-  ol#list li:hover{background:var(--panel2)}
+
+  /* ---------- playlist ---------- */
+  ol#list{list-style:none;margin:0;padding:0}
+  ol#list li{display:grid;grid-template-columns:auto minmax(0,1fr);
+    grid-template-areas:"n meat" "n acts";gap:2px 10px;align-items:center;
+    padding:8px;border-radius:10px;border:1px solid transparent;min-height:56px}
+  ol#list .n{grid-area:n;align-self:start;padding-top:9px}
+  ol#list .meat{grid-area:meat}
+  ol#list .acts{grid-area:acts;justify-self:start}
+  ol#list li + li{margin-top:2px}
   ol#list li.on{background:var(--panel2);border-color:var(--accent)}
-  ol#list .n{color:var(--dim);font:11.5px/1.4 ui-monospace,Menlo,monospace;min-width:1.5em;text-align:right}
-  ol#list .meat{flex:1;min-width:0;cursor:pointer}
-  ol#list .meat b{display:block;font-weight:500;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  ol#list .meat span{font:11.5px/1.5 ui-monospace,Menlo,monospace;color:var(--dim)}
-  ol#list .acts{display:flex;gap:3px;opacity:.5}
-  ol#list li:hover .acts, ol#list li.on .acts{opacity:1}
-  ol#list .acts button{padding:2px 6px;font-size:12px;border-radius:5px;background:transparent}
-  .empty{color:var(--dim);font-size:13.5px;padding:10px 2px}
-  details summary{cursor:pointer;color:var(--dim);font-size:13px}
-  details[open] summary{margin-bottom:10px}
-  code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:12.5px}
-  kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;font:11.5px/1.6 ui-monospace,Menlo,monospace}
-  .banner{background:var(--panel2);border:1px solid var(--blue);border-radius:var(--r);padding:11px 14px;margin-bottom:16px;font-size:13.5px;display:none}
-  .banner b{font-weight:650}
-  footer{color:var(--dim);font-size:12.5px;padding:4px 18px 30px;max-width:1180px;margin:0 auto;line-height:1.7}
-  label.chk{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--dim);cursor:pointer}
+  ol#list li.noembed .meat b{color:var(--dim)}
+  ol#list .n{color:var(--dim);font:12px/1.4 ui-monospace,Menlo,monospace;min-width:1.4em;text-align:right}
+  ol#list .meat{min-width:0;cursor:pointer;padding:4px 0}
+  ol#list .meat b{display:block;font-weight:550;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  ol#list .meat span{display:block;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);margin-top:2px}
+  .badge{display:inline-block;background:var(--accent);color:#fff;border-radius:4px;
+    padding:1px 5px;font-size:10.5px;font-family:inherit;letter-spacing:.02em;vertical-align:1px}
+  ol#list .acts{display:flex;gap:2px}
+  ol#list .acts button,ol#list .acts .act{min-height:38px;min-width:34px;padding:0 6px;font-size:14px;
+    background:transparent;border-color:transparent;border-radius:7px}
+  @media (hover:hover){ ol#list li:hover{background:var(--panel2)} }
+  .empty{color:var(--dim);font-size:13.5px;padding:8px 2px}
+  .listfoot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+  .listfoot button{width:100%}
+  details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+  details summary{cursor:pointer;color:var(--dim);font-size:13.5px;min-height:42px;display:flex;align-items:center}
+  .textfoot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}
+  .textfoot button{width:100%;min-height:40px;font-size:14px}
+
+  .banner{background:var(--panel2);border:1px solid var(--blue);border-radius:var(--r);
+    padding:12px 14px;font-size:13.5px;display:none;line-height:1.6}
+  footer{color:var(--dim);font-size:12.5px;line-height:1.75;max-width:1200px;margin:0 auto;
+    padding:4px max(14px,var(--safe-l)) calc(28px + env(safe-area-inset-bottom)) max(14px,var(--safe-r))}
+  code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:12px}
+  kbd{background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;
+    padding:0 4px;font:11.5px/1.6 ui-monospace,Menlo,monospace}
+  .keys{display:none}
+
+  /* ---------- wider screens ---------- */
+  @media (min-width:560px){
+    .caprow{grid-template-columns:56px 130px auto;justify-content:start}
+    .addrow{grid-template-columns:auto auto;justify-content:start}
+    .addrow button{width:auto;min-width:150px}
+    .listfoot,.textfoot{grid-template-columns:auto auto;justify-content:start}
+    .listfoot button,.textfoot button{width:auto}
+    .transport{grid-template-columns:auto auto auto;justify-content:start}
+    .transport button{min-width:72px}
+  }
+  @media (min-width:960px){
+    .shell{grid-template-columns:minmax(0,1fr) 370px;padding-top:16px;gap:16px}
+    ol#list{max-height:56vh;overflow:auto}
+    .keys{display:inline}
+    header h1{font-size:17px}
+  }
 </style>
 </head>
 <body>
 
 <header>
   <h1>Clip Playlist</h1>
-  <span class="tag">YouTube videos, each trimmed to a start and end time</span>
   <span class="sp"></span>
-  <button id="share" class="ok">Copy share link</button>
+  <button id="share" class="go">Copy share link</button>
 </header>
 
-<div class="wrap">
-  <div class="banner" id="banner"></div>
+<div class="shell">
+  <div class="col">
+    <div class="banner" id="banner"></div>
 
-  <div class="grid">
-    <section>
-      <!-- ADD A CLIP -->
-      <div class="card">
-        <h2>Add a clip</h2>
-        <div class="f-url">
-          <label class="fld" for="urlIn">1 — Paste a YouTube link</label>
-          <input type="text" id="urlIn" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
-        </div>
-        <div class="f-times">
-          <div>
-            <label class="fld" for="startIn">2 — Start</label>
-            <div class="timebox">
-              <input type="text" id="startIn" class="time" placeholder="0:00">
-              <button id="useStart" class="ghost" title="Use the player's current position">Use now</button>
-            </div>
+    <!-- step 1 -->
+    <div class="card">
+      <label class="fld" for="urlIn">Paste a YouTube link to add a clip</label>
+      <input type="text" id="urlIn" inputmode="url" autocapitalize="off" autocorrect="off"
+             spellcheck="false" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…">
+    </div>
+
+    <!-- player + capture + transport -->
+    <div class="card playercard">
+      <div id="stage">
+        <div id="player"></div>
+        <div id="blank">Paste a link above and the video appears here.<br>Then mark the start and end.</div>
+      </div>
+
+      <div class="capture" id="capture">
+        <div class="pad">
+          <div class="caprow">
+            <span class="k">Start</span>
+            <input type="text" id="startIn" class="time" inputmode="numeric" placeholder="0:00">
+            <button id="useStart" class="ghost">Use now</button>
           </div>
-          <div>
-            <label class="fld" for="endIn">3 — End <span style="font-weight:400;text-transform:none">(blank = to the end)</span></label>
-            <div class="timebox">
-              <input type="text" id="endIn" class="time" placeholder="e.g. 1:45">
-              <button id="useEnd" class="ghost" title="Use the player's current position">Use now</button>
-            </div>
+          <div class="caprow">
+            <span class="k">End</span>
+            <input type="text" id="endIn" class="time" inputmode="numeric" placeholder="to the end">
+            <button id="useEnd" class="ghost">Use now</button>
           </div>
-        </div>
-        <div style="margin-top:12px">
-          <label class="fld" for="titleIn">Label <span style="font-weight:400;text-transform:none">(optional — filled in automatically)</span></label>
-          <input type="text" id="titleIn" placeholder="Name this clip">
-        </div>
-        <div class="row">
-          <button id="add" class="primary" disabled>Add to playlist</button>
-          <button id="cancelEdit" class="ghost" style="display:none">Cancel edit</button>
-          <span class="sp" style="flex:1"></span>
-          <span class="note" id="addNote"></span>
+          <div class="caprow labelrow" style="grid-template-columns:52px minmax(0,1fr)">
+            <span class="k">Label</span>
+            <input type="text" id="titleIn" placeholder="filled in automatically">
+          </div>
+          <div class="addrow" id="addrow">
+            <button id="add" class="primary" disabled>Add clip to playlist</button>
+            <button id="cancelEdit" class="ghost" style="display:none">Cancel</button>
+          </div>
+          <div class="note" id="addNote"></div>
         </div>
       </div>
 
-      <!-- PLAYER -->
-      <div class="card">
-        <div id="stage">
-          <div id="player"></div>
-          <div id="blank">Paste a link above to preview it, then set the start and end.</div>
-        </div>
-        <div class="bar">
-          <button id="prev" class="ghost" title="Previous (p)">&#9664;&#9664;</button>
+      <div class="pad">
+        <div class="transport">
+          <button id="prev" class="ghost" aria-label="Previous clip" title="Previous (p)">&#9664;&#9664;</button>
           <button id="toggle" class="primary" title="Play / pause (k)">Play</button>
-          <button id="next" class="ghost" title="Next (n)">&#9654;&#9654;</button>
-          <div class="grow"><div class="prog"><i id="pfill"></i></div></div>
+          <button id="next" class="ghost" aria-label="Next clip" title="Next (n)">&#9654;&#9654;</button>
+        </div>
+        <div class="meter">
+          <div class="prog"><i id="pfill"></i></div>
           <span class="clock" id="clock">0:00 / 0:00</span>
         </div>
-        <div class="bar">
-          <label class="chk"><input type="checkbox" id="loopAll"> Loop playlist</label>
-          <label class="chk"><input type="checkbox" id="loopOne"> Loop clip</label>
+        <div class="pills">
+          <label class="pill"><input type="checkbox" id="loopAll"> Loop playlist</label>
+          <label class="pill"><input type="checkbox" id="loopOne"> Loop clip</label>
         </div>
         <div class="nowt" id="nowt">Nothing playing<small id="nowm">&nbsp;</small></div>
       </div>
-    </section>
-
-    <!-- PLAYLIST -->
-    <aside class="card">
-      <h2>Playlist <span id="count" style="color:var(--dim)"></span></h2>
-      <ol id="list"></ol>
-      <div class="empty" id="listEmpty">No clips yet. Add one on the left.</div>
-      <div class="row">
-        <button id="playAll" class="ghost" disabled>Play from start</button>
-        <button id="clear" class="ghost">Clear all</button>
-      </div>
-      <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
-        <details>
-          <summary>Bulk edit as text</summary>
-          <textarea id="src" spellcheck="false" placeholder="One per line:
-https://youtu.be/VIDEOID 1:23-2:45 Optional label"></textarea>
-          <div class="row">
-            <button id="loadText" class="mini">Replace playlist from text</button>
-            <button id="dump" class="mini ghost">Refresh text</button>
-          </div>
-        </details>
-      </div>
-    </aside>
+    </div>
   </div>
+
+  <!-- playlist -->
+  <aside class="card">
+    <h2>Playlist <span id="count" style="color:var(--dim)"></span></h2>
+    <ol id="list"></ol>
+    <div class="empty" id="listEmpty">No clips yet. Paste a link above to add the first one.</div>
+    <div class="listfoot">
+      <button id="playAll" class="ghost" disabled>Play from start</button>
+      <button id="clear" class="ghost">Clear all</button>
+    </div>
+    <details>
+      <summary>Bulk edit as text</summary>
+      <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="One clip per line:
+https://youtu.be/VIDEOID 1:23-2:45 Optional label"></textarea>
+      <div class="textfoot">
+        <button id="loadText">Replace playlist</button>
+        <button id="dump" class="ghost">Refresh text</button>
+      </div>
+    </details>
+  </aside>
 </div>
 
 <footer>
-  <b>Sharing:</b> the whole playlist is encoded in the page link, so <b>Copy share link</b> gives you something you can send to anyone — no account, nothing stored on a server.
-  Anyone who opens it can add their own clips and send a fresh link back.
-  &nbsp;·&nbsp; <b>Keys:</b> <kbd>k</kbd> play/pause · <kbd>n</kbd> next · <kbd>p</kbd> previous · <kbd>[</kbd> set start · <kbd>]</kbd> set end.
+  <b>Sharing:</b> the whole playlist lives in the page link, so <b>Copy share link</b> gives you something you can send to anyone — no account, no server.
+  Whoever opens it can add their own clips and send a fresh link back.
+  &nbsp;·&nbsp; The arrow on a row opens that video on YouTube at its start time.
+  &nbsp;·&nbsp; Some owners disable playback outside YouTube; those clips are marked and skipped, and only that link will play them.
+  <span class="keys">&nbsp;·&nbsp; <b>Keys:</b> <kbd>k</kbd> play/pause · <kbd>n</kbd> next · <kbd>p</kbd> previous · <kbd>[</kbd> set start · <kbd>]</kbd> set end.</span>
   &nbsp;·&nbsp; Times accept <code>1:23</code>, <code>1:02:03</code>, <code>83</code> or <code>1m23s</code>.
 </footer>
 
 <script>
+
 /* ============ helpers ============ */
 var LS = 'clipPlaylist.v3';
 var clips = [], idx = -1, mode = 'idle', timer = null, advancing = false;
-var player = null, ready = false, draftId = null, editing = null;
+var player = null, ready = false, draftId = null, editing = null, noEmbedDraft = false;
+
+/* YouTube IFrame API error codes, translated into something a person can act on. */
+function embedErrorText(code){
+  if(code === 101 || code === 150)
+    return 'The owner of this video has disabled playback on other websites, so no embedded player can play it.';
+  if(code === 100) return 'That video is private, deleted, or does not exist.';
+  if(code === 2)   return 'That video id is not valid.';
+  if(code === 5)   return 'This browser could not load that video.';
+  return 'That video could not be played here.';
+}
+function watchUrl(c){
+  return 'https://www.youtube.com/watch?v=' + c.id + (c.start ? '&t=' + Math.round(c.start) + 's' : '');
+}
 
 function $(id){ return document.getElementById(id); }
 
@@ -231,6 +304,7 @@ function encodeClips(){
             encodeURIComponent(c.title || '').replace(/~/g, '%7E')].join('~');
   }).join('|');
 }
+/* noEmbed is discovered at playback time, never encoded into the link. */
 function decodeClips(payload){
   var out = [];
   payload.split('|').forEach(function(part){
@@ -317,9 +391,17 @@ window.onYouTubeIframeAPIReady = function(){
           if(mode === 'playlist') advance();
         }
       },
-      onError: function(){
-        if(mode === 'preview'){ note($('addNote'), 'That video blocks embedding, so it cannot be played here.', 'bad'); }
-        else { note($('nowm'), 'Video unavailable — skipping.', ''); setTimeout(advance, 1000); }
+      onError: function(e){
+        var code = e && e.data, msg = embedErrorText(code);
+        if(mode === 'preview'){
+          noEmbedDraft = true;
+          note($('addNote'), msg + ' You can still add it — the playlist will link out to YouTube instead.', 'bad');
+        } else if(idx >= 0 && clips[idx]){
+          clips[idx].noEmbed = true;
+          save(); render();
+          note($('nowm'), msg + ' Skipping it.', '');
+          setTimeout(function(){ advancing = false; advance(); }, 1600);
+        }
       }
     }
   });
@@ -385,6 +467,25 @@ function preview(id, startAt){
 }
 
 /* ============ rendering ============ */
+var ICONS = {
+  out:  '<path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 8 8"/><path d="M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/>',
+  up:   '<path d="M8 12.5v-9"/><path d="m4 7.5 4-4 4 4"/>',
+  down: '<path d="M8 3.5v9"/><path d="m4 8.5 4 4 4-4"/>',
+  edit: '<path d="M3 13h2.2l7.1-7.1a1.2 1.2 0 0 0 0-1.7l-.5-.5a1.2 1.2 0 0 0-1.7 0L3 10.8z"/>',
+  del:  '<path d="m4 4 8 8"/><path d="m12 4-8 8"/>'
+};
+function icon(name){
+  return '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" ' +
+         'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+         ICONS[name] + '</svg>';
+}
+function focusStage(){
+  if(window.innerWidth >= 960) return;
+  try{ $('stage').scrollIntoView({ block:'start', behavior:'smooth' }); }catch(e){}
+}
+
+function showCapture(){ var e = $('capture'); if(e) e.classList.add('show'); }
+
 function note(el, msg, cls){ el.textContent = msg || ' '; el.className = 'note' + (cls ? ' ' + cls : ''); }
 
 function render(){
@@ -401,14 +502,31 @@ function render(){
       (c.end != null ? '  (' + fmt(c.end - c.start) + ')' : '');
     meat.appendChild(b); meat.appendChild(sp);
     meat.title = 'Play this clip';
-    meat.addEventListener('click', function(){ advancing = false; play(i); });
+    meat.addEventListener('click', function(){ advancing = false; play(i); focusStage(); });
+    if(c.noEmbed){
+      li.classList.add('noembed');
+      var warn = document.createElement('span');
+      warn.className = 'badge';
+      warn.textContent = 'not embeddable';
+      warn.title = 'The owner disabled playback outside YouTube. Use the arrow to open it there.';
+      sp.appendChild(document.createTextNode(' '));
+      sp.appendChild(warn);
+    }
 
     var acts = document.createElement('div');
     acts.className = 'acts';
-    acts.appendChild(mkBtn('↑', 'Move up', function(){ move(i, -1); }));
-    acts.appendChild(mkBtn('↓', 'Move down', function(){ move(i, 1); }));
-    acts.appendChild(mkBtn('✎', 'Edit in the form above', function(){ loadForEdit(i); }));
-    acts.appendChild(mkBtn('✕', 'Remove', function(){ remove(i); }));
+    var out = document.createElement('a');
+    out.className = 'act';
+    out.href = watchUrl(c); out.target = '_blank'; out.rel = 'noopener';
+    out.innerHTML = icon('out');
+    out.title = 'Open on YouTube at ' + fmt(c.start);
+    out.setAttribute('aria-label', 'Open on YouTube');
+    out.addEventListener('click', function(e){ e.stopPropagation(); });
+    acts.appendChild(out);
+    acts.appendChild(mkBtn('up',   'Move up',          function(){ move(i, -1); }));
+    acts.appendChild(mkBtn('down', 'Move down',        function(){ move(i, 1); }));
+    acts.appendChild(mkBtn('edit', 'Edit this clip',   function(){ loadForEdit(i); }));
+    acts.appendChild(mkBtn('del',  'Remove this clip', function(){ remove(i); }));
 
     var n = document.createElement('span'); n.className = 'n'; n.textContent = (i + 1);
     li.appendChild(n); li.appendChild(meat); li.appendChild(acts);
@@ -434,9 +552,9 @@ function render(){
   if(on) on.scrollIntoView({ block:'nearest' });
   $('src').value = serialize();
 }
-function mkBtn(label, title, fn){
+function mkBtn(name, title, fn){
   var b = document.createElement('button');
-  b.textContent = label; b.title = title;
+  b.innerHTML = icon(name); b.title = title; b.setAttribute('aria-label', title);
   b.addEventListener('click', function(e){ e.stopPropagation(); fn(); });
   return b;
 }
@@ -471,6 +589,8 @@ $('urlIn').addEventListener('input', function(){
     var s = urlStart($('urlIn').value);
     if(s != null && !$('startIn').value.trim()) $('startIn').value = fmt(s);
     $('titleIn').value = '';
+    noEmbedDraft = false;
+    showCapture();
     preview(id, s || 0);
   }
 });
@@ -493,6 +613,7 @@ $('add').addEventListener('click', function(){
   if($('endIn').value.trim() && en == null){ note($('addNote'), 'The end time is not a time I understand. Try 1:45.', 'bad'); return; }
   if(en != null && en <= st){ note($('addNote'), 'The end has to come after the start.', 'bad'); return; }
   var rec = { id:id, start:st, end:en, title:$('titleIn').value.trim() || null };
+  if(noEmbedDraft && id === draftId) rec.noEmbed = true;
 
   if(editing != null){
     clips[editing] = rec;
@@ -526,14 +647,16 @@ function loadForEdit(i){
   $('add').textContent = 'Save changes';
   $('add').disabled = false;
   $('cancelEdit').style.display = '';
+  showCapture();
   preview(c.id, c.start);
-  window.scrollTo({ top:0, behavior:'smooth' });
+  try{ $('stage').scrollIntoView({ block:'center', behavior:'smooth' }); }
+  catch(e){ window.scrollTo(0, 0); }
 }
 
 /* ============ controls ============ */
 $('toggle').addEventListener('click', function(){
   if(!player) return;
-  if(mode === 'idle' && clips.length){ advancing = false; play(0); return; }
+  if(mode === 'idle' && clips.length){ advancing = false; play(0); focusStage(); return; }
   try{
     var st = player.getPlayerState();
     if(st === YT.PlayerState.PLAYING) player.pauseVideo(); else player.playVideo();
@@ -541,7 +664,7 @@ $('toggle').addEventListener('click', function(){
 });
 $('next').addEventListener('click', function(){ advancing = false; play(idx + 1); });
 $('prev').addEventListener('click', function(){ advancing = false; play(idx - 1); });
-$('playAll').addEventListener('click', function(){ advancing = false; play(0); });
+$('playAll').addEventListener('click', function(){ advancing = false; play(0); focusStage(); });
 $('clear').addEventListener('click', function(){
   if(!clips.length) return;
   clips = []; idx = -1; mode = 'idle'; stopTimer();
@@ -592,9 +715,10 @@ document.addEventListener('keydown', function(e){
     var b = $('banner');
     b.style.display = 'block';
     b.innerHTML = '<b>' + clips.length + ' clip' + (clips.length === 1 ? '' : 's') + ' loaded from the link.</b> ' +
-      'Press <b>Play from start</b> to watch it, or add your own clip above and press <b>Copy share link</b> to pass it on.';
+      'Press <b>Play from start</b> to watch it, or paste a link to add your own clip and press <b>Copy share link</b> to pass it on.';
   }
 })();
+
 </script>
 </body>
 </html>
