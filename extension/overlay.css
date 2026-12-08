@@ -1,0 +1,67 @@
+/* All selectors are namespaced so nothing here can touch YouTube's own styles. */
+.cp-panel{
+  position:fixed; top:72px; right:16px; width:306px; z-index:2147483000;
+  background:#181b20; color:#e8ebf1; border:1px solid #2f353f; border-radius:12px;
+  font:13px/1.5 Roboto,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+  box-shadow:0 10px 32px rgba(0,0,0,.45); overflow:hidden;
+  max-height:calc(100vh - 110px); display:flex; flex-direction:column;
+}
+html:not([dark]) .cp-panel{ background:#fff; color:#13171d; border-color:#d8dce3; box-shadow:0 10px 32px rgba(0,0,0,.18); }
+
+.cp-head{ display:flex; align-items:center; gap:8px; padding:9px 10px; border-bottom:1px solid #2f353f; flex:0 0 auto; }
+html:not([dark]) .cp-head{ border-bottom-color:#e2e5ea; }
+.cp-title{ font-weight:700; font-size:13px; }
+.cp-count{ color:#98a1b0; font-size:11.5px; flex:1; }
+.cp-panel.cp-collapsed .cp-body{ display:none; }
+.cp-panel.cp-collapsed{ max-height:none; }
+
+.cp-body{ padding:10px; overflow:auto; }
+
+.cp-btn{
+  font:12.5px/1 inherit; font-family:inherit; color:inherit; background:#242933;
+  border:1px solid #333a45; border-radius:7px; padding:0 10px; min-height:32px;
+  cursor:pointer; display:inline-flex; align-items:center; justify-content:center;
+}
+html:not([dark]) .cp-btn{ background:#eef0f4; border-color:#d8dce3; }
+.cp-btn:hover{ border-color:#4d9fff; }
+.cp-btn.cp-primary{ background:#ff4d4f; border-color:#ff4d4f; color:#fff; font-weight:600; }
+.cp-fold{ min-width:28px; padding:0; font-size:15px; }
+
+.cp-now{ background:#242933; border:1px solid #333a45; border-radius:9px; padding:8px; margin-bottom:9px; }
+html:not([dark]) .cp-now{ background:#f2f4f7; border-color:#e2e5ea; }
+.cp-nowtext{ font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11.5px; color:#98a1b0; margin-bottom:7px; }
+.cp-transport{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; }
+.cp-transport .cp-btn{ width:100%; }
+.cp-startrow{ margin-bottom:9px; }
+.cp-startrow .cp-btn{ width:100%; min-height:36px; }
+
+.cp-cap{ border-top:1px solid #2f353f; padding-top:9px; margin-bottom:4px; }
+html:not([dark]) .cp-cap{ border-top-color:#e2e5ea; }
+.cp-caphead{ font-size:10.5px; letter-spacing:.09em; text-transform:uppercase; color:#98a1b0; font-weight:700; margin-bottom:7px; }
+.cp-row{ display:grid; grid-template-columns:38px minmax(0,1fr) auto; gap:6px; align-items:center; margin-bottom:6px; }
+.cp-k{ font-size:11.5px; color:#98a1b0; }
+.cp-in{
+  width:100%; min-height:32px; background:#242933; color:inherit; border:1px solid #333a45;
+  border-radius:7px; padding:0 8px; font:12.5px/1 ui-monospace,Menlo,Consolas,monospace; text-align:center;
+}
+html:not([dark]) .cp-in{ background:#fff; border-color:#d8dce3; }
+.cp-in:focus{ outline:none; border-color:#4d9fff; }
+.cp-addrow .cp-btn{ width:100%; min-height:34px; }
+.cp-note{ font-size:11.5px; color:#98a1b0; margin-top:7px; min-height:1em; }
+.cp-note.cp-bad{ color:#ff6b6d; }
+.cp-note.cp-good{ color:#35c48b; }
+
+.cp-list{ list-style:none; margin:9px 0 0; padding:0; }
+.cp-item{ display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-areas:"n meat" "n acts";
+  gap:1px 7px; padding:6px; border-radius:8px; border:1px solid transparent; }
+.cp-item:hover{ background:#242933; }
+html:not([dark]) .cp-item:hover{ background:#f2f4f7; }
+.cp-item.cp-on{ background:#242933; border-color:#ff4d4f; }
+html:not([dark]) .cp-item.cp-on{ background:#fff0f0; }
+.cp-item.cp-here b{ color:#4d9fff; }
+.cp-n{ grid-area:n; color:#98a1b0; font:11px/1.4 ui-monospace,Menlo,monospace; min-width:1.3em; text-align:right; align-self:start; padding-top:3px; }
+.cp-meat{ grid-area:meat; min-width:0; cursor:pointer; }
+.cp-meat b{ display:block; font-weight:500; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cp-meat span{ display:block; font:11px/1.5 ui-monospace,Menlo,monospace; color:#98a1b0; }
+.cp-acts{ grid-area:acts; display:flex; gap:2px; }
+.cp-acts .cp-btn{ min-height:26px; min-width:26px; padding:0 5px; background:transparent; border-color:transparent; font-size:12px; }

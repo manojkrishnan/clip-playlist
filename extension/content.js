@@ -1,0 +1,308 @@
+/* Runs on youtube.com. Drives the real YouTube player, so videos whose owners
+   disabled embedding play normally — the restriction only applies off-site. */
+(function(){
+  if(window.__clipPlaylistLoaded) return;
+  window.__clipPlaylistLoaded = true;
+
+  var state = { clips: [], pb: { active:false, idx:0, loop:false } };
+  var seeked = false;      // have we jumped to this clip's start yet
+  var navigating = false;  // guard against navigation loops
+  var panel = null, collapsed = false;
+
+  /* ---------- page facts ---------- */
+  function currentVideoId(){
+    var m = location.search.match(/[?&]v=([A-Za-z0-9_-]{11})/);
+    if(m) return m[1];
+    m = location.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }
+  function getVideo(){
+    return document.querySelector('video.html5-main-video') || document.querySelector('video');
+  }
+  function adShowing(){
+    var p = document.getElementById('movie_player');
+    return !!(p && p.classList.contains('ad-showing'));
+  }
+  function pageTitle(){
+    var h = document.querySelector('#title h1 yt-formatted-string, h1.ytd-watch-metadata');
+    if(h && h.textContent.trim()) return h.textContent.trim();
+    return document.title.replace(/\s*-\s*YouTube\s*$/, '').trim();
+  }
+
+  /* ---------- playback ---------- */
+  function clip(){ return state.pb.active ? state.clips[state.pb.idx] : null; }
+
+  function stop(){
+    state.pb.active = false;
+    CP.save({ pb: state.pb });
+    draw();
+  }
+
+  function goTo(i){
+    if(!state.clips.length) return;
+    if(i >= state.clips.length){
+      if(state.pb.loop) i = 0; else { stop(); return; }
+    }
+    if(i < 0) i = state.pb.loop ? state.clips.length - 1 : 0;
+    state.pb.active = true;
+    state.pb.idx = i;
+    seeked = false;
+    CP.save({ pb: state.pb });
+    var c = state.clips[i];
+    if(c.id === currentVideoId()){
+      /* same video, different range: seek instead of reloading the page */
+      var v = getVideo();
+      if(v){ try{ v.currentTime = c.start || 0; v.play(); }catch(e){} }
+      seeked = true;
+      draw();
+    } else {
+      navigating = true;
+      location.href = CP.watchUrl(c);
+    }
+  }
+
+  function advance(){
+    if(navigating) return;
+    goTo(state.pb.idx + 1);
+  }
+
+  function tick(){
+    var v = getVideo();
+    if(!v) return;
+    var c = clip();
+    if(!c){ draw(); return; }
+
+    /* wrong video loaded (a redirect, or the user clicked away) */
+    if(currentVideoId() !== c.id){
+      if(!navigating){ navigating = true; location.href = CP.watchUrl(c); }
+      return;
+    }
+    if(adShowing()) return;               // currentTime belongs to the ad, not the video
+    if(v.readyState < 1) return;
+
+    if(!seeked){
+      if(Math.abs(v.currentTime - (c.start || 0)) > 1.5){
+        try{ v.currentTime = c.start || 0; }catch(e){ return; }
+      }
+      seeked = true;
+      if(v.paused){ var pr = v.play(); if(pr && pr.catch) pr.catch(function(){}); }
+    }
+    if(c.end != null && v.currentTime >= c.end - 0.15){ advance(); return; }
+    drawNow(v);
+  }
+
+  /* ---------- overlay ---------- */
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(text != null) e.textContent = text;
+    return e;
+  }
+  function btn(label, title, fn, cls){
+    var b = el('button', 'cp-btn' + (cls ? ' ' + cls : ''), label);
+    b.title = title || label;
+    b.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); fn(); });
+    return b;
+  }
+
+  function build(){
+    if(panel) return;
+    panel = el('div', 'cp-panel');
+    panel.id = 'cp-panel';
+
+    var head = el('div', 'cp-head');
+    head.appendChild(el('span', 'cp-title', 'Clip Playlist'));
+    head.appendChild(el('span', 'cp-count'));
+    var fold = btn('–', 'Collapse', toggleFold, 'cp-fold');
+    head.appendChild(fold);
+    panel.appendChild(head);
+
+    var body = el('div', 'cp-body');
+
+    /* now playing */
+    var now = el('div', 'cp-now');
+    now.appendChild(el('div', 'cp-nowtext'));
+    var tr = el('div', 'cp-transport');
+    tr.appendChild(btn('◀◀', 'Previous clip', function(){ goTo(state.pb.idx - 1); }));
+    tr.appendChild(btn('■', 'Stop the playlist', stop));
+    tr.appendChild(btn('▶▶', 'Next clip', function(){ goTo(state.pb.idx + 1); }));
+    now.appendChild(tr);
+    body.appendChild(now);
+
+    /* start the playlist */
+    var startRow = el('div', 'cp-startrow');
+    startRow.appendChild(btn('Play playlist', 'Play from the first clip', function(){ goTo(0); }, 'cp-primary'));
+    body.appendChild(startRow);
+
+    /* capture */
+    var cap = el('div', 'cp-cap');
+    cap.appendChild(el('div', 'cp-caphead', 'Clip this video'));
+
+    var r1 = el('div', 'cp-row');
+    r1.appendChild(el('span', 'cp-k', 'Start'));
+    var sIn = el('input', 'cp-in'); sIn.type = 'text'; sIn.id = 'cp-start'; sIn.placeholder = '0:00';
+    r1.appendChild(sIn);
+    r1.appendChild(btn('Now', 'Use the current playback position', function(){
+      var v = getVideo(); if(v) sIn.value = CP.fmt(v.currentTime);
+    }));
+    cap.appendChild(r1);
+
+    var r2 = el('div', 'cp-row');
+    r2.appendChild(el('span', 'cp-k', 'End'));
+    var eIn = el('input', 'cp-in'); eIn.type = 'text'; eIn.id = 'cp-end'; eIn.placeholder = 'to the end';
+    r2.appendChild(eIn);
+    r2.appendChild(btn('Now', 'Use the current playback position', function(){
+      var v = getVideo(); if(v) eIn.value = CP.fmt(v.currentTime);
+    }));
+    cap.appendChild(r2);
+
+    var addRow = el('div', 'cp-addrow');
+    addRow.appendChild(btn('Add clip', 'Add this range to the playlist', addClip, 'cp-primary'));
+    cap.appendChild(addRow);
+    cap.appendChild(el('div', 'cp-note'));
+    body.appendChild(cap);
+
+    /* list */
+    body.appendChild(el('ol', 'cp-list'));
+
+    panel.appendChild(body);
+    document.body.appendChild(panel);
+
+    chrome.storage.local.get({ cpCollapsed:false }, function(v){
+      collapsed = !!v.cpCollapsed;
+      applyFold();
+    });
+  }
+
+  function toggleFold(){
+    collapsed = !collapsed;
+    chrome.storage.local.set({ cpCollapsed: collapsed });
+    applyFold();
+  }
+  function applyFold(){
+    if(!panel) return;
+    panel.classList.toggle('cp-collapsed', collapsed);
+    var f = panel.querySelector('.cp-fold');
+    if(f){ f.textContent = collapsed ? '+' : '–'; f.title = collapsed ? 'Expand' : 'Collapse'; }
+  }
+
+  function addClip(){
+    var id = currentVideoId();
+    var note = panel.querySelector('.cp-note');
+    if(!id){ note.textContent = 'Open a video first.'; note.className = 'cp-note cp-bad'; return; }
+    var sIn = panel.querySelector('#cp-start'), eIn = panel.querySelector('#cp-end');
+    var st = CP.parseTime(sIn.value); if(st == null) st = 0;
+    var en = CP.parseTime(eIn.value);
+    if(eIn.value.trim() && en == null){
+      note.textContent = 'End time not understood. Try 1:45.'; note.className = 'cp-note cp-bad'; return;
+    }
+    if(en != null && en <= st){
+      note.textContent = 'End must come after start.'; note.className = 'cp-note cp-bad'; return;
+    }
+    state.clips.push({ id:id, start:st, end:en, title:pageTitle() });
+    CP.save({ clips: state.clips });
+    sIn.value = ''; eIn.value = '';
+    note.textContent = 'Added. ' + state.clips.length + ' clip' + (state.clips.length === 1 ? '' : 's') + ' in the playlist.';
+    note.className = 'cp-note cp-good';
+    draw();
+  }
+
+  function drawNow(v){
+    if(!panel) return;
+    var c = clip(), t = panel.querySelector('.cp-nowtext');
+    if(!c){ return; }
+    var end = c.end != null ? c.end : (v ? v.duration : 0);
+    var left = (v && end) ? Math.max(0, end - v.currentTime) : 0;
+    t.textContent = (state.pb.idx + 1) + '/' + state.clips.length + ' · ' +
+      CP.fmt(c.start) + ' → ' + (c.end != null ? CP.fmt(c.end) : 'end') +
+      (end ? '  (-' + CP.fmt(left) + ')' : '');
+  }
+
+  function draw(){
+    if(!panel) return;
+    panel.querySelector('.cp-count').textContent = state.clips.length ? state.clips.length + ' clips' : 'empty';
+    panel.querySelector('.cp-now').style.display = state.pb.active ? '' : 'none';
+    panel.querySelector('.cp-startrow').style.display = (!state.pb.active && state.clips.length) ? '' : 'none';
+    if(state.pb.active) drawNow(getVideo());
+
+    var list = panel.querySelector('.cp-list');
+    list.innerHTML = '';
+    var here = currentVideoId();
+    state.clips.forEach(function(c, i){
+      var li = el('li', 'cp-item' + (state.pb.active && i === state.pb.idx ? ' cp-on' : ''));
+      if(c.id === here) li.classList.add('cp-here');
+      var meat = el('div', 'cp-meat');
+      meat.appendChild(el('b', null, c.title || c.id));
+      meat.appendChild(el('span', null, CP.fmt(c.start) + ' → ' + (c.end != null ? CP.fmt(c.end) : 'end')));
+      meat.title = 'Play this clip';
+      meat.addEventListener('click', function(){ goTo(i); });
+      li.appendChild(el('span', 'cp-n', String(i + 1)));
+      li.appendChild(meat);
+      var acts = el('div', 'cp-acts');
+      acts.appendChild(btn('↑', 'Move up', function(){ swap(i, -1); }));
+      acts.appendChild(btn('↓', 'Move down', function(){ swap(i, 1); }));
+      acts.appendChild(btn('✕', 'Remove', function(){ remove(i); }));
+      li.appendChild(acts);
+      list.appendChild(li);
+    });
+  }
+
+  function swap(i, d){
+    var j = i + d;
+    if(j < 0 || j >= state.clips.length) return;
+    var t = state.clips[i]; state.clips[i] = state.clips[j]; state.clips[j] = t;
+    if(state.pb.idx === i) state.pb.idx = j; else if(state.pb.idx === j) state.pb.idx = i;
+    CP.save({ clips: state.clips, pb: state.pb });
+    draw();
+  }
+  function remove(i){
+    state.clips.splice(i, 1);
+    if(state.pb.idx > i) state.pb.idx--;
+    if(!state.clips.length) state.pb.active = false;
+    CP.save({ clips: state.clips, pb: state.pb });
+    draw();
+  }
+
+  /* ---------- wiring ---------- */
+  function attach(){
+    var v = getVideo();
+    if(v && !v.__cpBound){
+      v.__cpBound = true;
+      v.addEventListener('timeupdate', tick);
+      v.addEventListener('loadedmetadata', function(){ seeked = false; });
+    }
+  }
+
+  function boot(){
+    CP.load().then(function(v){
+      state = v;
+      navigating = false;
+      seeked = false;
+      if(location.pathname === '/watch' || /^\/(shorts|live)\//.test(location.pathname)){
+        build();
+        if(panel) panel.style.display = '';
+      } else if(panel){
+        panel.style.display = 'none';
+      }
+      attach();
+      draw();
+      tick();
+    });
+  }
+
+  /* YouTube is a single-page app: re-evaluate on its own navigation event */
+  window.addEventListener('yt-navigate-finish', function(){ setTimeout(boot, 300); });
+  document.addEventListener('yt-navigate-finish', function(){ setTimeout(boot, 300); });
+
+  /* backstop for the cases where timeupdate stalls (buffering, ads, tab throttling) */
+  setInterval(function(){ attach(); tick(); }, 500);
+
+  chrome.storage.onChanged.addListener(function(ch, area){
+    if(area !== 'local') return;
+    if(ch.clips) state.clips = ch.clips.newValue || [];
+    if(ch.pb) state.pb = ch.pb.newValue || state.pb;
+    draw();
+  });
+
+  boot();
+})();

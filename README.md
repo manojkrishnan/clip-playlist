@@ -29,6 +29,13 @@ Keys: `k` play/pause · `n` next · `p` previous · `[` set start · `]` set end
 
 Times accept `1:23`, `1:02:03`, `83`, `83s` or `1m23s`.
 
+## Chrome extension
+
+`extension/` holds a companion Chrome extension that plays the same
+playlists on youtube.com itself, which is the only way to play videos whose
+owners disabled embedding. It shares this link format, so playlists move
+between the two. See `extension/README.md`.
+
 ## Bulk entry
 
 The playlist panel has a text mode, one clip per line:
@@ -56,6 +63,7 @@ a pasted JSON array.
   `not embeddable` in the playlist and skipped during playback; the arrow
   button on the row opens them on YouTube at the right timestamp. The only
   tools that can play these are browser extensions that run on
-  youtube.com itself, where the embedding restriction does not apply.
+  youtube.com itself, where the embedding restriction does not apply —
+  there is one in `extension/` of this repo.
 - Each person's additions live in their own browser. Two people editing
   from the same link produces two divergent links.
