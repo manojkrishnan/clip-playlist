@@ -33,6 +33,27 @@ Open any YouTube video and a panel appears on the right.
 - The toolbar icon opens a popup with the same playlist, an **Import**
   field, and **Copy link**.
 
+## Editing a clip
+
+The pencil on a playlist row loads that clip's start and end into the
+fields. Scrub, press **Now**, then **Save changes**. If the clip belongs to
+a different video, the extension opens that video first and keeps the edit
+in progress, so **Now** always refers to the right footage.
+
+## Moving to another machine
+
+`playlist.json` in the repo root is the copy that survives a new laptop.
+
+- **Copy JSON** in the popup puts the current playlist on your clipboard;
+  paste it into `playlist.json` and commit.
+- **Load from repo** on any machine fetches that file and replaces the local
+  playlist.
+
+The extension reads it from the Pages site rather than the GitHub API, which
+is why it asks for host access to `manojkrishnan.github.io`. Pages caches for
+a few minutes, so a load immediately after a commit may return the previous
+version; the request is already cache-busted, but the CDN edge is not.
+
 ## Sharing, and the web version
 
 Both halves use the same link format, so a playlist moves between them:

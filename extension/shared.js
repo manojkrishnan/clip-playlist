@@ -3,6 +3,7 @@
 var CP = (function(){
 
   var SITE = 'https://manojkrishnan.github.io/clip-playlist/';
+  var REPO_JSON = SITE + 'playlist.json';
 
   function parseTime(tok){
     if(tok == null) return null;
@@ -66,6 +67,44 @@ var CP = (function(){
     return c.length ? c : null;
   }
 
+  /* --- the copy of the playlist kept in git ----------------------------- */
+  function normalize(raw){
+    var arr = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.clips) ? raw.clips : null);
+    if(!arr) return null;
+    var out = [];
+    arr.forEach(function(o){
+      var id = videoId(o.id || o.video || o.url || '');
+      if(!id) return;
+      var st = parseTime(o.start); if(st == null) st = 0;
+      var en = (o.end == null || o.end === '') ? null : parseTime(o.end);
+      if(en != null && en <= st) en = null;
+      out.push({ id:id, start:st, end:en, title:(o.title || null) });
+    });
+    return out;
+  }
+  function fetchRepo(){
+    /* Pages caches for a few minutes; the stamp sidesteps it */
+    return fetch(REPO_JSON + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function(r){
+        if(!r.ok) throw new Error('playlist.json returned ' + r.status);
+        return r.json();
+      })
+      .then(function(j){
+        var c = normalize(j);
+        if(!c) throw new Error('playlist.json has no clips array');
+        return c;
+      });
+  }
+  function toJSON(clips, name){
+    return JSON.stringify({
+      name: name || 'Shared playlist',
+      clips: clips.map(function(c){
+        return { id:c.id, start:Math.round(c.start||0),
+                 end:(c.end == null ? null : Math.round(c.end)), title:c.title || null };
+      })
+    }, null, 2);
+  }
+
   /* --- storage ---------------------------------------------------------- */
   var DEFAULT = { clips: [], pb: { active:false, idx:0, loop:false, handoff:false } };
 
@@ -82,7 +121,8 @@ var CP = (function(){
     return new Promise(function(res){ chrome.storage.local.set(patch, res); });
   }
 
-  return { SITE:SITE, parseTime:parseTime, fmt:fmt, videoId:videoId, watchUrl:watchUrl,
+  return { SITE:SITE, REPO_JSON:REPO_JSON, normalize:normalize, fetchRepo:fetchRepo, toJSON:toJSON,
+           parseTime:parseTime, fmt:fmt, videoId:videoId, watchUrl:watchUrl,
            encodeClips:encodeClips, decodeClips:decodeClips, shareUrl:shareUrl,
            fromShareUrl:fromShareUrl, load:load, save:save };
 })();

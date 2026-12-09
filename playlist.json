@@ -1,0 +1,5 @@
+{
+  "name": "Shared playlist",
+  "note": "Canonical playlist, kept in git. Build a playlist in the extension or the web app, press Copy JSON, paste the result here and commit. Any machine can then load it with Load from repo.",
+  "clips": []
+}

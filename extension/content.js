@@ -5,6 +5,19 @@
   window.__clipPlaylistLoaded = true;
 
   var state = { clips: [], pb: { active:false, idx:0, loop:false } };
+  var editing = null;      // index of the clip being edited, or null
+
+  var ICONS = {
+    up:   '<path d="M8 12.5v-9"/><path d="m4 7.5 4-4 4 4"/>',
+    down: '<path d="M8 3.5v9"/><path d="m4 8.5 4 4 4-4"/>',
+    edit: '<path d="M3 13h2.2l7.1-7.1a1.2 1.2 0 0 0 0-1.7l-.5-.5a1.2 1.2 0 0 0-1.7 0L3 10.8z"/>',
+    del:  '<path d="m4 4 8 8"/><path d="m12 4-8 8"/>'
+  };
+  function icon(name){
+    return '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" ' +
+           'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+           ICONS[name] + '</svg>';
+  }
   var seeked = false;      // have we jumped to this clip's start yet
   var navigating = false;  // guard against navigation loops
   var panel = null, collapsed = false;
@@ -115,6 +128,15 @@
     return b;
   }
 
+  function iconBtn(name, title, fn){
+    var b = el('button', 'cp-btn');
+    b.innerHTML = icon(name);
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); fn(); });
+    return b;
+  }
+
   function build(){
     if(panel) return;
     panel = el('div', 'cp-panel');
@@ -164,9 +186,7 @@
     }));
     cap.appendChild(r2);
 
-    var addRow = el('div', 'cp-addrow');
-    addRow.appendChild(btn('Add clip', 'Add this range to the playlist', addClip, 'cp-primary'));
-    cap.appendChild(addRow);
+    cap.appendChild(el('div', 'cp-addrow'));
     cap.appendChild(el('div', 'cp-note'));
     body.appendChild(cap);
 
@@ -192,6 +212,71 @@
     panel.classList.toggle('cp-collapsed', collapsed);
     var f = panel.querySelector('.cp-fold');
     if(f){ f.textContent = collapsed ? '+' : '–'; f.title = collapsed ? 'Expand' : 'Collapse'; }
+  }
+
+  function fields(){
+    return { s: panel.querySelector('#cp-start'), e: panel.querySelector('#cp-end') };
+  }
+  function setNote(msg, cls){
+    var n = panel && panel.querySelector('.cp-note');
+    if(!n) return;
+    n.textContent = msg || '';
+    n.className = 'cp-note' + (cls ? ' ' + cls : '');
+  }
+
+  function beginEdit(i){
+    var c = state.clips[i];
+    if(!c) return;
+    editing = i;
+    var f = fields();
+    f.s.value = CP.fmt(c.start);
+    f.e.value = c.end != null ? CP.fmt(c.end) : '';
+    if(c.id !== currentVideoId()){
+      /* remember across the page load so "Use now" refers to the right video */
+      chrome.storage.local.set({ edit: { idx:i, video:c.id } }, function(){
+        navigating = true;
+        location.href = CP.watchUrl(c);
+      });
+      return;
+    }
+    chrome.storage.local.set({ edit: { idx:i, video:c.id } });
+    setNote('Editing clip ' + (i + 1) + '. Scrub and press Use now, then Save.', '');
+    draw();
+  }
+
+  function cancelEdit(){
+    editing = null;
+    chrome.storage.local.remove('edit');
+    var f = fields();
+    f.s.value = ''; f.e.value = '';
+    setNote('', '');
+    draw();
+  }
+
+  function saveEdit(){
+    var f = fields(), c = state.clips[editing];
+    if(!c){ cancelEdit(); return; }
+    var st = CP.parseTime(f.s.value); if(st == null) st = 0;
+    var en = CP.parseTime(f.e.value);
+    if(f.e.value.trim() && en == null){
+      setNote('End time not understood. Try 1:45.', 'cp-bad'); return;
+    }
+    if(en != null && en <= st){
+      setNote('End must come after start.', 'cp-bad'); return;
+    }
+    c.start = st; c.end = en;
+    var which = editing + 1;
+    editing = null;
+    chrome.storage.local.remove('edit');
+    CP.save({ clips: state.clips });
+    f.s.value = ''; f.e.value = '';
+    setNote('Clip ' + which + ' now ' + CP.fmt(st) + ' → ' + (en != null ? CP.fmt(en) : 'end') + '.', 'cp-good');
+    draw();
+  }
+
+  function showCaptureBlock(){
+    var cap = panel && panel.querySelector('.cp-cap');
+    if(cap) cap.style.display = '';
   }
 
   function addClip(){
@@ -234,6 +319,18 @@
     panel.querySelector('.cp-now').style.display = (state.pb.active && !standby) ? '' : 'none';
     if(state.pb.active && !standby) drawNow(getVideo());
 
+    var ar = panel.querySelector('.cp-addrow');
+    ar.innerHTML = '';
+    var ch = panel.querySelector('.cp-caphead');
+    if(editing != null && state.clips[editing]){
+      ch.textContent = 'Editing clip ' + (editing + 1);
+      ar.appendChild(btn('Save changes', 'Store the new timestamps', saveEdit, 'cp-primary'));
+      ar.appendChild(btn('Cancel', 'Leave the clip as it was', cancelEdit));
+    } else {
+      ch.textContent = 'Clip this video';
+      ar.appendChild(btn('Add clip', 'Add this range to the playlist', addClip, 'cp-primary'));
+    }
+
     var sr = panel.querySelector('.cp-startrow');
     sr.innerHTML = '';
     if(standby){
@@ -262,15 +359,17 @@
       li.appendChild(el('span', 'cp-n', String(i + 1)));
       li.appendChild(meat);
       var acts = el('div', 'cp-acts');
-      acts.appendChild(btn('↑', 'Move up', function(){ swap(i, -1); }));
-      acts.appendChild(btn('↓', 'Move down', function(){ swap(i, 1); }));
-      acts.appendChild(btn('✕', 'Remove', function(){ remove(i); }));
+      acts.appendChild(iconBtn('up',   'Move up',          function(){ swap(i, -1); }));
+      acts.appendChild(iconBtn('down', 'Move down',        function(){ swap(i, 1); }));
+      acts.appendChild(iconBtn('edit', 'Edit its timestamps', function(){ beginEdit(i); }));
+      acts.appendChild(iconBtn('del',  'Remove',           function(){ remove(i); }));
       li.appendChild(acts);
       list.appendChild(li);
     });
   }
 
   function swap(i, d){
+    if(editing != null) cancelEdit();
     var j = i + d;
     if(j < 0 || j >= state.clips.length) return;
     var t = state.clips[i]; state.clips[i] = state.clips[j]; state.clips[j] = t;
@@ -279,6 +378,7 @@
     draw();
   }
   function remove(i){
+    if(editing != null) cancelEdit();
     state.clips.splice(i, 1);
     if(state.pb.idx > i) state.pb.idx--;
     if(!state.clips.length) state.pb.active = false;
@@ -308,6 +408,23 @@
       }
       if(isWatch()){
         build();
+        chrome.storage.local.get({ edit: null }, function(e){
+          var ed = e && e.edit;
+          if(!ed) return;
+          var c = state.clips[ed.idx];
+          /* only resume the edit if that slot still holds the same video */
+          if(!c || c.id !== ed.video || c.id !== currentVideoId()){
+            chrome.storage.local.remove('edit');
+            return;
+          }
+          editing = ed.idx;
+          var f = fields();
+          f.s.value = CP.fmt(c.start);
+          f.e.value = c.end != null ? CP.fmt(c.end) : '';
+          showCaptureBlock();
+          setNote('Editing clip ' + (ed.idx + 1) + '. Scrub and press Use now, then Save.', '');
+          draw();
+        });
         if(panel) panel.style.display = '';
       } else if(panel){
         panel.style.display = 'none';

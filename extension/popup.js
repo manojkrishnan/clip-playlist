@@ -82,4 +82,27 @@ $('clear').addEventListener('click', function(){
   CP.save({ clips: state.clips, pb: state.pb }).then(function(){ note('Cleared.', ''); render(); });
 });
 
+$('repoLoad').addEventListener('click', function(){
+  var b = this;
+  b.disabled = true;
+  note('Fetching playlist.json…', '');
+  CP.fetchRepo().then(function(clips){
+    state.clips = clips;
+    state.pb = { active:false, idx:0, loop:false, handoff:false };
+    return CP.save({ clips: state.clips, pb: state.pb }).then(function(){
+      note('Loaded ' + clips.length + ' clips from the repo.', 'good');
+      render();
+    });
+  }).catch(function(e){
+    note(String(e.message || e), 'bad');
+  }).then(function(){ b.disabled = false; });
+});
+
+$('repoCopy').addEventListener('click', function(){
+  var text = CP.toJSON(state.clips);
+  navigator.clipboard.writeText(text).then(function(){
+    note('JSON copied. Paste it into playlist.json and commit.', 'good');
+  }).catch(function(){ note('Could not reach the clipboard.', 'bad'); });
+});
+
 CP.load().then(function(v){ state = v; render(); });
