@@ -32,7 +32,7 @@ html:not([dark]) .cp-now{ background:#f2f4f7; border-color:#e2e5ea; }
 .cp-nowtext{ font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11.5px; color:#98a1b0; margin-bottom:7px; }
 .cp-transport{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; }
 .cp-transport .cp-btn{ width:100%; }
-.cp-startrow{ margin-bottom:9px; }
+.cp-startrow{ margin-bottom:9px; display:grid; gap:6px; }
 .cp-startrow .cp-btn{ width:100%; min-height:36px; }
 
 .cp-cap{ border-top:1px solid #2f353f; padding-top:9px; margin-bottom:4px; }

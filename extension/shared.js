@@ -67,7 +67,7 @@ var CP = (function(){
   }
 
   /* --- storage ---------------------------------------------------------- */
-  var DEFAULT = { clips: [], pb: { active:false, idx:0, loop:false } };
+  var DEFAULT = { clips: [], pb: { active:false, idx:0, loop:false, handoff:false } };
 
   function load(){
     return new Promise(function(res){

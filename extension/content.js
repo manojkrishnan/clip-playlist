@@ -16,6 +16,9 @@
     m = location.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})/);
     return m ? m[1] : null;
   }
+  function isWatch(){
+    return location.pathname === '/watch' || /^\/(shorts|live)\//.test(location.pathname);
+  }
   function getVideo(){
     return document.querySelector('video.html5-main-video') || document.querySelector('video');
   }
@@ -47,18 +50,23 @@
     state.pb.active = true;
     state.pb.idx = i;
     seeked = false;
-    CP.save({ pb: state.pb });
     var c = state.clips[i];
-    if(c.id === currentVideoId()){
-      /* same video, different range: seek instead of reloading the page */
-      var v = getVideo();
-      if(v){ try{ v.currentTime = c.start || 0; v.play(); }catch(e){} }
-      seeked = true;
-      draw();
-    } else {
-      navigating = true;
-      location.href = CP.watchUrl(c);
-    }
+    var sameVideo = (c.id === currentVideoId());
+    /* handoff says "we are deliberately moving the page"; without it a stored
+       active playlist would hijack any video the user opens later */
+    state.pb.handoff = !sameVideo;
+    CP.save({ pb: state.pb }).then(function(){
+      if(sameVideo){
+        /* same video, different range: seek instead of reloading the page */
+        var v = getVideo();
+        if(v){ try{ v.currentTime = c.start || 0; v.play(); }catch(e){} }
+        seeked = true;
+        draw();
+      } else {
+        navigating = true;
+        location.href = CP.watchUrl(c);
+      }
+    });
   }
 
   function advance(){
@@ -67,14 +75,16 @@
   }
 
   function tick(){
+    if(!isWatch()) return;
     var v = getVideo();
     if(!v) return;
     var c = clip();
     if(!c){ draw(); return; }
 
-    /* wrong video loaded (a redirect, or the user clicked away) */
+    /* Not the clip's video. Only follow through if this is our own handoff —
+       otherwise the user opened something else and the panel offers Resume. */
     if(currentVideoId() !== c.id){
-      if(!navigating){ navigating = true; location.href = CP.watchUrl(c); }
+      if(state.pb.handoff && !navigating){ navigating = true; location.href = CP.watchUrl(c); }
       return;
     }
     if(adShowing()) return;               // currentTime belongs to the ad, not the video
@@ -130,9 +140,7 @@
     body.appendChild(now);
 
     /* start the playlist */
-    var startRow = el('div', 'cp-startrow');
-    startRow.appendChild(btn('Play playlist', 'Play from the first clip', function(){ goTo(0); }, 'cp-primary'));
-    body.appendChild(startRow);
+    body.appendChild(el('div', 'cp-startrow'));
 
     /* capture */
     var cap = el('div', 'cp-cap');
@@ -221,9 +229,24 @@
   function draw(){
     if(!panel) return;
     panel.querySelector('.cp-count').textContent = state.clips.length ? state.clips.length + ' clips' : 'empty';
-    panel.querySelector('.cp-now').style.display = state.pb.active ? '' : 'none';
-    panel.querySelector('.cp-startrow').style.display = (!state.pb.active && state.clips.length) ? '' : 'none';
-    if(state.pb.active) drawNow(getVideo());
+    var cur = state.clips[state.pb.idx];
+    var standby = state.pb.active && cur && currentVideoId() !== cur.id;
+    panel.querySelector('.cp-now').style.display = (state.pb.active && !standby) ? '' : 'none';
+    if(state.pb.active && !standby) drawNow(getVideo());
+
+    var sr = panel.querySelector('.cp-startrow');
+    sr.innerHTML = '';
+    if(standby){
+      sr.style.display = '';
+      sr.appendChild(btn('Resume at clip ' + (state.pb.idx + 1),
+        'Go back to where the playlist left off', function(){ goTo(state.pb.idx); }, 'cp-primary'));
+      sr.appendChild(btn('Stop playlist', 'Forget where the playlist was', stop));
+    } else if(!state.pb.active && state.clips.length){
+      sr.style.display = '';
+      sr.appendChild(btn('Play playlist', 'Play from the first clip', function(){ goTo(0); }, 'cp-primary'));
+    } else {
+      sr.style.display = 'none';
+    }
 
     var list = panel.querySelector('.cp-list');
     list.innerHTML = '';
@@ -278,7 +301,12 @@
       state = v;
       navigating = false;
       seeked = false;
-      if(location.pathname === '/watch' || /^\/(shorts|live)\//.test(location.pathname)){
+      var want = state.clips[state.pb.idx];
+      if(state.pb.active && state.pb.handoff && want && want.id === currentVideoId()){
+        state.pb.handoff = false;
+        CP.save({ pb: state.pb });
+      }
+      if(isWatch()){
         build();
         if(panel) panel.style.display = '';
       } else if(panel){
