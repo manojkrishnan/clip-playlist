@@ -397,7 +397,7 @@
   }
 
   function boot(){
-    CP.load().then(function(v){
+    CP.loadMerged().then(function(v){
       state = v;
       navigating = false;
       seeked = false;
@@ -443,10 +443,22 @@
   setInterval(function(){ attach(); tick(); }, 500);
 
   chrome.storage.onChanged.addListener(function(ch, area){
-    if(area !== 'local') return;
-    if(ch.clips) state.clips = ch.clips.newValue || [];
-    if(ch.pb) state.pb = ch.pb.newValue || state.pb;
-    draw();
+    if(area === 'local'){
+      if(ch.clips) state.clips = ch.clips.newValue || [];
+      if(ch.pb) state.pb = ch.pb.newValue || state.pb;
+      draw();
+      return;
+    }
+    if(area === 'sync' && (ch.sv || ch.sc0)){
+      /* another machine changed the playlist */
+      CP.loadMerged().then(function(v){
+        if(!v.adopted) return;
+        state.clips = v.clips;
+        if(editing != null) cancelEdit();
+        draw();
+        setNote('Playlist updated from another device.', '');
+      });
+    }
   });
 
   boot();

@@ -40,6 +40,24 @@ fields. Scrub, press **Now**, then **Save changes**. If the clip belongs to
 a different video, the extension opens that video first and keeps the edit
 in progress, so **Now** always refers to the right footage.
 
+## Backup and other machines
+
+Two layers, deliberately different in character.
+
+**Chrome sync (automatic).** Every change to the clip list is mirrored into
+`chrome.storage.sync`, which Chrome replicates to any machine signed into
+the same Google account. Install the extension on a second laptop and the
+playlist is simply there. Nothing to click.
+
+The mirror is last-write-wins: two machines edited at once will not merge,
+the later write replaces the earlier. It is also a mirror, not a history —
+a deletion propagates everywhere, which is what the git copy is for.
+
+Sync caps items at 8KB, so the playlist is stored as the compact
+share-link encoding split into 7KB chunks, and the whole store at 100KB,
+which is far more than the 300-clip ceiling needs. If a write is ever
+rejected, the local copy is still correct and the extension carries on.
+
 ## Moving to another machine
 
 `playlist.json` in the repo root is the copy that survives a new laptop.

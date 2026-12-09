@@ -105,4 +105,8 @@ $('repoCopy').addEventListener('click', function(){
   }).catch(function(){ note('Could not reach the clipboard.', 'bad'); });
 });
 
-CP.load().then(function(v){ state = v; render(); });
+CP.loadMerged().then(function(v){
+  state = v;
+  render();
+  if(v.adopted) note('Picked up ' + v.clips.length + ' clips from another device.', 'good');
+});

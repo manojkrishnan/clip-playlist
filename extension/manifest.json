@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clip Playlist for YouTube",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Play a playlist of YouTube videos, each trimmed to its own start and end time, on youtube.com itself — so videos that block embedding still work.",
   "permissions": [
     "storage"

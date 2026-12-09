@@ -105,24 +105,100 @@ var CP = (function(){
     }, null, 2);
   }
 
-  /* --- storage ---------------------------------------------------------- */
-  var DEFAULT = { clips: [], pb: { active:false, idx:0, loop:false, handoff:false } };
+  /* --- storage ----------------------------------------------------------
+     Local is the working copy. Every change to the clip list is mirrored
+     into chrome.storage.sync, which Chrome replicates to any machine signed
+     into the same Google account. Sync has an 8KB-per-item cap, so the
+     playlist goes in as the compact share-link encoding, split into chunks.
+     Last write wins: two machines editing at once will not merge.          */
+
+  var DEFAULT  = { clips: [], pb: { active:false, idx:0, loop:false, handoff:false }, syncT: 0 };
+  var S_META   = 'sv';      // { v, n, t, c }
+  var S_CHUNK  = 'sc';      // sc0, sc1, ...
+  var CHUNK    = 7000;      // comfortably under QUOTA_BYTES_PER_ITEM (8192)
 
   function load(){
     return new Promise(function(res){
       chrome.storage.local.get(DEFAULT, function(v){
         v.clips = Array.isArray(v.clips) ? v.clips : [];
         v.pb = v.pb || { active:false, idx:0, loop:false };
+        v.syncT = v.syncT || 0;
         res(v);
       });
     });
   }
+
   function save(patch){
-    return new Promise(function(res){ chrome.storage.local.set(patch, res); });
+    return new Promise(function(res){
+      chrome.storage.local.set(patch, function(){
+        if(patch && Array.isArray(patch.clips)) syncPush(patch.clips).catch(function(){});
+        res();
+      });
+    });
+  }
+
+  function syncPush(clips){
+    if(!chrome.storage.sync) return Promise.resolve(null);
+    var payload = encodeClips(clips), chunks = [];
+    for(var i = 0; i < payload.length; i += CHUNK) chunks.push(payload.slice(i, i + CHUNK));
+    var t = Date.now(), set = {};
+    set[S_META] = { v:1, n:chunks.length, t:t, c:clips.length };
+    chunks.forEach(function(ch, i){ set[S_CHUNK + i] = ch; });
+
+    return new Promise(function(res, rej){
+      chrome.storage.sync.set(set, function(){
+        if(chrome.runtime && chrome.runtime.lastError)
+          return rej(new Error(chrome.runtime.lastError.message));
+        chrome.storage.local.set({ syncT: t });
+        /* drop chunks left over from a longer playlist */
+        chrome.storage.sync.get(null, function(all){
+          var stale = Object.keys(all || {}).filter(function(k){
+            return k.indexOf(S_CHUNK) === 0 && parseInt(k.slice(S_CHUNK.length), 10) >= chunks.length;
+          });
+          if(stale.length) chrome.storage.sync.remove(stale, function(){ res(t); });
+          else res(t);
+        });
+      });
+    });
+  }
+
+  function syncPull(){
+    if(!chrome.storage.sync) return Promise.resolve(null);
+    return new Promise(function(res){
+      chrome.storage.sync.get(null, function(all){
+        var meta = all && all[S_META];
+        if(!meta || typeof meta.n !== 'number') return res(null);
+        var s = '';
+        for(var i = 0; i < meta.n; i++) s += (all[S_CHUNK + i] || '');
+        res({ t: meta.t || 0, clips: decodeClips(s) });
+      });
+    });
+  }
+
+  /* Local state, with anything newer from another machine folded in. */
+  function loadMerged(){
+    return load().then(function(v){
+      return syncPull().then(function(remote){
+        if(!remote){
+          if(v.clips.length) syncPush(v.clips).catch(function(){});   // seed sync
+          return v;
+        }
+        if(remote.t > (v.syncT || 0)){
+          v.clips = remote.clips;
+          v.syncT = remote.t;
+          v.adopted = true;
+          return new Promise(function(r){
+            chrome.storage.local.set({ clips: v.clips, syncT: v.syncT }, function(){ r(v); });
+          });
+        }
+        return v;
+      }).catch(function(){ return v; });
+    });
   }
 
   return { SITE:SITE, REPO_JSON:REPO_JSON, normalize:normalize, fetchRepo:fetchRepo, toJSON:toJSON,
            parseTime:parseTime, fmt:fmt, videoId:videoId, watchUrl:watchUrl,
            encodeClips:encodeClips, decodeClips:decodeClips, shareUrl:shareUrl,
-           fromShareUrl:fromShareUrl, load:load, save:save };
+           fromShareUrl:fromShareUrl, load:load, save:save,
+           loadMerged:loadMerged, syncPush:syncPush, syncPull:syncPull };
 })();
